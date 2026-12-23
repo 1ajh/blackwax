@@ -1,0 +1,8 @@
+name: Idea
+description: Something Blackwax could do
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes:
+      label: What would you like to do that you cannot do now?
+    validations: { required: true }

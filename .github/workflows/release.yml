@@ -1,0 +1,31 @@
+name: Release
+# A version tag builds a draft. Someone reads it over and publishes it by hand.
+on:
+  push: { tags: ["v*"] }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: rustup toolchain install 1.95 --profile minimal && rustup default 1.95
+        shell: bash
+      - run: cargo test --locked --release --workspace
+      - run: cargo build --locked --release --workspace
+        env:
+          BLACKWAX_LASTFM_KEY: ${{ secrets.LASTFM_KEY }}
+          BLACKWAX_LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+      - name: Pack
+        shell: pwsh
+        run: |
+          $name = "blackwax-$env:GITHUB_REF_NAME-windows-x64"
+          New-Item -ItemType Directory $name | Out-Null
+          Copy-Item target/release/blackwax.exe, target/release/blackwax-engine.exe, target/release/blackwax-signin.exe, README.md, LICENSE, NOTICE.md, crates/media/LICENSE-MPL-2.0.txt $name
+          Compress-Archive $name "$name.zip"
+          "$((Get-FileHash "$name.zip" -Algorithm SHA256).Hash.ToLower())  $name.zip" | Out-File "$name.zip.sha256" -Encoding ascii
+      - name: Draft
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes blackwax-*.zip blackwax-*.zip.sha256
