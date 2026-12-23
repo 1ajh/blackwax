@@ -12,7 +12,7 @@ repository = "https://github.com/1ajh/farfromthetree"
 
 [workspace.dependencies]
 windows = { version = "0.62" }
-windows-core = "0.62"
+windows-core = "0.101"
 
 # Sharper text. See the README there.
 [patch.crates-io]
