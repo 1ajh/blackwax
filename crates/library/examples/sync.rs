@@ -1,5 +1,5 @@
 //! Syncs the real library into the default location and times searches on it.
-//! Needs the Apple Music user token (BLACKWAX_USER_TOKEN or %APPDATA%\blackwax\user-token.txt).
+//! Needs the Apple Music user token (BLACKWAX_USER_TOKEN or %APPDATA%\blackwax\user-token.dat).
 //! Prints counts and timings only.
 
 use std::time::Instant;

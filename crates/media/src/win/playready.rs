@@ -28,6 +28,31 @@ use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, PSCreateMemory
 
 /// The key system with software security (SL2000).
 pub const RECOMMENDATION: &str = "com.microsoft.playready.recommendation";
+/// The same module's older name, the only one Windows 10 opens: it fails the newer name with
+/// 0x80704005 (seen on build 19045).
+pub const LEGACY: &str = "com.microsoft.playready";
+
+fn key_system_for(build: u32) -> &'static str {
+    if build >= 22000 {
+        RECOMMENDATION
+    } else {
+        LEGACY
+    }
+}
+
+/// The software-security key system this Windows opens. Chosen by version rather than by trying
+/// both: a process can only ever open one.
+pub fn software_key_system() -> &'static str {
+    use windows::Win32::System::SystemInformation::OSVERSIONINFOW;
+    let mut v = OSVERSIONINFOW {
+        dwOSVersionInfoSize: std::mem::size_of::<OSVERSIONINFOW>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: an out struct with its size set. It cannot fail; a zero build reads as Windows 10.
+    let _ = unsafe { windows::Wdk::System::SystemServices::RtlGetVersion(&mut v) };
+    key_system_for(v.dwBuildNumber)
+}
+
 /// The key system that asks for hardware security (SL3000).
 pub const RECOMMENDATION_3000: &str = "com.microsoft.playready.recommendation.3000";
 
@@ -747,6 +772,14 @@ pub fn protected_engine(
             .cast::<IMFMediaEngineProtectedContent>()?
             .SetContentProtectionManager(&pm)?;
         let ex: IMFMediaEngineEx = engine.cast()?;
+        // Windows 10 ignores the attribute above for protected audio, which then plays on the
+        // default output; this call is what moves it. Older builds may not have the interface.
+        if let Some(id) = &endpoint {
+            match engine.cast::<IMFMediaEngineAudioEndpointId>() {
+                Ok(audio) => audio.SetAudioEndpointId(PCWSTR(id.as_ptr()))?,
+                Err(e) => eprintln!("this Windows cannot choose the audio output: {e}"),
+            }
+        }
         ex.EnableWindowlessSwapchainMode(true)?;
         Ok(ex)
     }
@@ -755,6 +788,13 @@ pub fn protected_engine(
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn windows_10_gets_the_older_key_system_name() {
+        assert_eq!(key_system_for(19045), LEGACY);
+        assert_eq!(key_system_for(22000), RECOMMENDATION);
+        assert_eq!(key_system_for(26100), RECOMMENDATION);
+    }
 
     /// Microsoft's public PlayReady test content and licence server.
     const TEST_MP4: &str = "https://test.playready.microsoft.com/media/profficialsite/tearsofsteel_1080p_60s_24fps.6000kbps.1920x1080.h264-8b.2ch.128kbps.aac.avsep.cenc.mp4";

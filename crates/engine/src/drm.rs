@@ -52,7 +52,7 @@ impl Drm {
     /// Opens the system PlayReady module (software security level, the one this PC supports).
     pub fn open() -> Result<Drm> {
         let store = cache_dir().join("cdm");
-        let cdm = playready::create(playready::RECOMMENDATION, false, "blackwax", &store)
+        let cdm = playready::create(playready::software_key_system(), false, "blackwax", &store)
             .context("opening Windows' PlayReady module")?;
         Ok(Drm { cdm })
     }
@@ -250,7 +250,7 @@ mod tests {
     fn the_system_module_asks_for_an_aes_cbc_key() {
         blackwax_media::win::ensure_com();
         let store = std::env::temp_dir().join("blackwax-cbc-check");
-        let cdm = playready::create(playready::RECOMMENDATION, false, "blackwax-test", &store).expect("PlayReady module");
+        let cdm = playready::create(playready::software_key_system(), false, "blackwax-test", &store).expect("PlayReady module");
         let drm = Drm { cdm };
         let kid = [0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff, 0x01];
         for algid in ["AESCTR", "AESCBC"] {

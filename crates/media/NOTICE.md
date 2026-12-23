@@ -19,3 +19,6 @@ Changes made to the vendored files (MPL-2.0 asks for them to be stated):
   audio output the engine plays on (`MF_AUDIO_RENDERER_ATTRIBUTE_ENDPOINT_ID`), and a one-line
   `default_key_id: None` in one of its tests. The engine is built inside that function, so the
   attribute cannot be set from outside it. Keep both when taking a newer copy from snowlark.
+- `src/win/playready.rs` (Blackwax, 2026-12-23): `LEGACY` and `software_key_system`, the key system
+  name Windows 10 needs, with a test; and `protected_engine` also sets the output through
+  `IMFMediaEngineAudioEndpointId`, because Windows 10 ignores the attribute.

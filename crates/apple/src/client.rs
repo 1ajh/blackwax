@@ -115,16 +115,11 @@ impl Client {
     pub fn new() -> Result<Client> {
         let user = load_user_token().ok_or_else(|| {
             anyhow!(
-                "no Apple Music user token: set BLACKWAX_USER_TOKEN or put the media-user-token cookie in {}",
-                config_dir().join("user-token.txt").display()
+                "no Apple Music sign-in in {}: sign in, or set BLACKWAX_USER_TOKEN",
+                user_token_file().display()
             )
         })?;
-        let http: ureq::Agent = ureq::Agent::config_builder()
-            .http_status_as_error(false)
-            .timeout_global(Some(Duration::from_secs(30)))
-            .user_agent(UA)
-            .build()
-            .into();
+        let http = blackwax_net::agent(blackwax_net::APPLE, UA, Duration::from_secs(30));
         let dev = dev_token(&http)?;
         let mut c = Client {
             http,
@@ -409,8 +404,26 @@ fn load_user_token() -> Option<String> {
     if let Some(t) = std::env::var("BLACKWAX_USER_TOKEN").ok().filter(|t| !t.trim().is_empty()) {
         return Some(t.trim().to_string());
     }
-    let t = std::fs::read_to_string(config_dir().join("user-token.txt")).ok()?;
+    let t = blackwax_secrets::load(&user_token_file()).unwrap_or_else(|e| {
+        eprintln!("{e:#}");
+        None
+    })?;
     Some(t.trim().to_string()).filter(|t| !t.is_empty())
+}
+
+/// The saved sign-in, encrypted for this Windows account (see blackwax-secrets).
+pub fn user_token_file() -> PathBuf {
+    config_dir().join("user-token.dat")
+}
+
+/// Saves the sign-in, replacing any other.
+pub fn save_user_token(token: &str) -> Result<()> {
+    blackwax_secrets::save(&user_token_file(), token.trim())
+}
+
+/// Signs out on this PC.
+pub fn forget_user_token() -> Result<()> {
+    blackwax_secrets::delete(&user_token_file())
 }
 
 /// The web player's public developer token, cached in `%LOCALAPPDATA%\blackwax` until a day
@@ -490,12 +503,7 @@ impl Client {
         if user.is_empty() {
             bail!("the Apple Music user token is empty");
         }
-        let http: ureq::Agent = ureq::Agent::config_builder()
-            .http_status_as_error(false)
-            .timeout_global(Some(Duration::from_secs(30)))
-            .user_agent(UA)
-            .build()
-            .into();
+        let http = blackwax_net::agent(blackwax_net::APPLE, UA, Duration::from_secs(30));
         let dev = dev_token(&http)?;
         Ok(Client {
             http,
@@ -516,7 +524,7 @@ impl Client {
         api: impl Fn(&str, &str, &[(&str, &str)], Option<&Value>) -> Result<(u16, String)> + Send + Sync + 'static,
     ) -> Client {
         Client {
-            http: ureq::Agent::config_builder().build().into(),
+            http: blackwax_net::agent(&[], UA, Duration::from_secs(1)),
             dev: String::new(),
             user: String::new(),
             storefront: storefront.to_string(),

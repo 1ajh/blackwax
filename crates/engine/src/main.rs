@@ -33,7 +33,7 @@ fn main() -> Result<()> {
     if args.first().map(String::as_str) == Some("diag-keysystem") {
         // Diagnostic: CPU this process burns while idle after creating the PlayReady factory
         // for one key system (Windows allows one key system per process).
-        let ks = args.get(1).cloned().unwrap_or_else(|| blackwax_media::win::playready::RECOMMENDATION.into());
+        let ks = args.get(1).cloned().unwrap_or_else(|| blackwax_media::win::playready::software_key_system().into());
         blackwax_media::win::ensure_com();
         let cpu = || {
             use windows::Win32::Foundation::FILETIME;

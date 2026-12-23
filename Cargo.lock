@@ -72,6 +72,8 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
+ "blackwax-net",
+ "blackwax-secrets",
  "serde",
  "serde_json",
  "ureq",
@@ -113,11 +115,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "blackwax-net"
+version = "0.1.0"
+dependencies = [
+ "ureq",
+]
+
+[[package]]
 name = "blackwax-protocol"
 version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "blackwax-secrets"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "windows",
 ]
 
 [[package]]

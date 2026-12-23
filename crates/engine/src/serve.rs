@@ -13,7 +13,7 @@
 //! process. A Warm command runs one at volume 0 until it plays, then tears it down; the warmth
 //! stays with the process, so the first real Play skips it.
 //!
-//! The process exits after `BLACKWAX_ENGINE_IDLE_SECS` (default 600) with nothing playing: Windows'
+//! The process exits after `BLACKWAX_ENGINE_IDLE_SECS` (default 60) with nothing playing: Windows'
 //! PlayReady stack keeps a display-polling watchdog thread alive for as long as it lives, and
 //! staying alive is what keeps the engine warm. The TUI warms a new engine on the next key.
 //!
@@ -221,7 +221,7 @@ pub fn serve() -> Result<()> {
             },
             || {
                 let env = std::env::var("BLACKWAX_USER_TOKEN").ok();
-                user_token_present(env.as_deref(), &crate::apple::config_dir().join("user-token.txt"))
+                user_token_present(env.as_deref(), &crate::apple::user_token_file())
             },
         )
     });
@@ -263,7 +263,7 @@ pub fn serve() -> Result<()> {
         std::env::var("BLACKWAX_POSITION_MS").ok().and_then(|s| s.parse().ok()).unwrap_or(POSITION_EVERY_DEFAULT_MS).max(5),
     );
     let idle_limit = Duration::from_secs(
-        std::env::var("BLACKWAX_ENGINE_IDLE_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(600),
+        std::env::var("BLACKWAX_ENGINE_IDLE_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(60),
     );
     {
         let tx = tx.clone();
