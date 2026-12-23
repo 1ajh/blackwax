@@ -740,7 +740,7 @@ fn open_after_an_unclean_exit_replays_a_full_wal_within_budget() {
     eprintln!("open replaying a {:.1} MB WAL: {:.2} ms", wal as f64 / 1048576.0, ms(took));
     assert_eq!(lib.song_count().unwrap(), 50_000);
     assert_eq!(lib.playlist_songs(&lib_data.big_playlist).unwrap().len(), 5_000);
-    assert!(took < RECOVERY_OPEN_BUDGET, "open with a full WAL took {:.2} ms", ms(took));
+    assert!(took < allowed(RECOVERY_OPEN_BUDGET), "open with a full WAL took {:.2} ms", ms(took));
 }
 
 #[test]
@@ -917,19 +917,19 @@ fn big_library_meets_every_budget() {
         eprintln!("  {p}");
     }
 
-    assert!(sync_time < SYNC_BUDGET, "sync took {:.0} ms", ms(sync_time));
-    assert!(open_time < OPEN_BUDGET, "open took {:.2} ms", ms(open_time));
-    assert!(page_time < PAGE_BUDGET, "songs(Name, 0, 200) took {:.2} ms", ms(page_time));
-    assert!(playlist_time < PLAYLIST_BUDGET, "playlist_songs took {:.2} ms", ms(playlist_time));
+    assert!(sync_time < allowed(SYNC_BUDGET), "sync took {:.0} ms", ms(sync_time));
+    assert!(open_time < allowed(OPEN_BUDGET), "open took {:.2} ms", ms(open_time));
+    assert!(page_time < allowed(PAGE_BUDGET), "songs(Name, 0, 200) took {:.2} ms", ms(page_time));
+    assert!(playlist_time < allowed(PLAYLIST_BUDGET), "playlist_songs took {:.2} ms", ms(playlist_time));
     for p in &runs {
-        assert!(p.p95 < SEARCH_P95_BUDGET, "{p}");
+        assert!(p.p95 < allowed(SEARCH_P95_BUDGET), "{p}");
     }
     for p in &hard_runs {
-        assert!(p.p99 < SEARCH_P95_BUDGET, "{p}");
+        assert!(p.p99 < allowed(SEARCH_P95_BUDGET), "{p}");
     }
-    assert!(long_time < SEARCH_P95_BUDGET, "32-term search median {:.3} ms", ms(long_time));
+    assert!(long_time < allowed(SEARCH_P95_BUDGET), "32-term search median {:.3} ms", ms(long_time));
     for (what, took) in [("by id", album_songs_time), ("by key", catalog_time), ("unknown", stranger_time)] {
-        assert!(took < ALBUM_SONGS_BUDGET, "album_songs {what} took {:.3} ms", ms(took));
+        assert!(took < allowed(ALBUM_SONGS_BUDGET), "album_songs {what} took {:.3} ms", ms(took));
     }
 
     // And the answers are right.

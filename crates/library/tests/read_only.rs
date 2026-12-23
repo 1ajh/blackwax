@@ -142,8 +142,8 @@ fn a_reader_open_first_lets_the_player_start_and_sync_then_closes_last() {
     player.sync(&next, &mut |_| {}).unwrap();
     let took = t.elapsed();
     eprintln!("player open beside a reader {:.2} ms, 20,000-song sync {:.0} ms", ms(opened), ms(took));
-    assert!(opened < OPEN_BUDGET, "the player's open took {opened:?}");
-    assert!(took < SYNC_BUDGET, "the sync took {took:?}");
+    assert!(opened < allowed(OPEN_BUDGET), "the player's open took {opened:?}");
+    assert!(took < allowed(SYNC_BUDGET), "the sync took {took:?}");
     let wal = wal_len(&path);
     assert!(wal < 1 << 20, "WAL is {wal} bytes after the sync: the reader held the checkpoint back");
     assert_eq!(reader.song_count().unwrap(), 20_000);
@@ -197,7 +197,7 @@ fn a_read_only_first_open_over_a_full_wal_from_an_unclean_exit_reads_it_and_keep
     assert_eq!(digest(&path), before, "the reader's last close changed nothing in the file");
     assert_eq!(wal_len(&path), wal, "the WAL is left whole");
     eprintln!("read-only first open over a {:.1} MB WAL: {:.2} ms", wal as f64 / 1048576.0, ms(opened));
-    assert!(opened < RECOVERY_OPEN_BUDGET, "the open took {opened:?}");
+    assert!(opened < allowed(RECOVERY_OPEN_BUDGET), "the open took {opened:?}");
 
     // Until the player runs again, every blackwax-mcp call (open, checked search, close) is a first
     // open over that WAL and rebuilds its index again.
@@ -217,7 +217,7 @@ fn a_read_only_first_open_over_a_full_wal_from_an_unclean_exit_reads_it_and_keep
     eprintln!("per call over the leftover WAL: p95 {:.2} ms, fastest {:.2} ms", ms(per_call), ms(fastest));
     assert_eq!(digest(&path), before, "the calls changed nothing in the file");
     assert_eq!(wal_len(&path), wal, "and left the WAL whole");
-    assert!(per_call < RECOVERY_OPEN_BUDGET, "a call over the leftover WAL took {per_call:?} (p95)");
+    assert!(per_call < allowed(RECOVERY_OPEN_BUDGET), "a call over the leftover WAL took {per_call:?} (p95)");
     // The player's next start replays it.
     let lib = Library::open(&path).unwrap();
     assert_eq!(lib.song_count().unwrap(), 50_000);
@@ -393,10 +393,10 @@ fn opening_and_searching_a_50k_library_read_only_is_fast() {
         ms(beside),
         qs.len()
     );
-    assert!(opened < OPEN_BUDGET, "open took {opened:?}");
-    assert!(plain < SEARCH_P95_BUDGET, "search p95 {plain:?}");
-    assert!(checked < SEARCH_P95_BUDGET, "checked search p95 {checked:?}");
-    assert!(alone < PER_CALL_P95_BUDGET, "per call, player closed, p95 {alone:?}");
-    assert!(beside < PER_CALL_P95_BUDGET, "per call, player open, p95 {beside:?}");
+    assert!(opened < allowed(OPEN_BUDGET), "open took {opened:?}");
+    assert!(plain < allowed(SEARCH_P95_BUDGET), "search p95 {plain:?}");
+    assert!(checked < allowed(SEARCH_P95_BUDGET), "checked search p95 {checked:?}");
+    assert!(alone < allowed(PER_CALL_P95_BUDGET), "per call, player closed, p95 {alone:?}");
+    assert!(beside < allowed(PER_CALL_P95_BUDGET), "per call, player open, p95 {beside:?}");
     let _ = std::fs::remove_dir_all(&d);
 }

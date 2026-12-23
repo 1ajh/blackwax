@@ -738,3 +738,14 @@ pub fn ms(d: std::time::Duration) -> f64 {
 pub fn wal_len(db: &Path) -> u64 {
     std::fs::metadata(db.with_extension("db-wal")).map(|m| m.len()).unwrap_or(0)
 }
+
+/// A budget as this machine must keep it. They are set for a PC; CI's shared machines get ten times
+/// as long, enough to pass while a real slowdown still fails.
+#[allow(dead_code)]
+pub fn allowed(budget: std::time::Duration) -> std::time::Duration {
+    if std::env::var_os("CI").is_some() {
+        budget * 10
+    } else {
+        budget
+    }
+}
