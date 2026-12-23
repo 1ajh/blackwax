@@ -9,6 +9,7 @@ mod plugins;
 mod rows;
 mod settings;
 mod sync;
+mod text;
 mod worker;
 
 slint::include_modules!();
@@ -86,6 +87,7 @@ fn main() -> Result<()> {
     // FARFROMTHETREE_TIMING prints when the list is ready, for the speed measurements.
     let started = std::env::var_os("FARFROMTHETREE_TIMING").map(|_| std::time::Instant::now());
     let saved = settings::load(&settings::path());
+    text::follow_windows();
     let ui = Main::new()?;
     let asks = worker::spawn(|answer| on_ui(move |app| app.answer(answer)));
     let mut engine = ProcessEngine::new()?;

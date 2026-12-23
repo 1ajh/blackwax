@@ -19,6 +19,7 @@ through Prestissimo, under the Mozilla Public License 2.0. See `crates/media/NOT
 ## Slint
 
 The interface is made with [Slint](https://slint.dev), used under the GNU General Public License v3.0.
+`vendor/i-slint-renderer-software` is a changed copy of its software renderer; `vendor/README.md` says how.
 
 ## Apple
 

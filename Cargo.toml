@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/app", "crates/apple", "crates/engine", "crates/library", "crates/media", "crates/net", "crates/player", "crates/plugins", "crates/protocol", "crates/secrets", "crates/signin"]
+exclude = ["vendor"]
 
 [workspace.package]
 edition = "2021"
@@ -12,6 +13,10 @@ repository = "https://github.com/1ajh/farfromthetree"
 [workspace.dependencies]
 windows = { version = "0.62" }
 windows-core = "0.62"
+
+# Sharper text. See the README there.
+[patch.crates-io]
+i-slint-renderer-software = { path = "vendor/i-slint-renderer-software" }
 
 [profile.release]
 lto = "thin"
