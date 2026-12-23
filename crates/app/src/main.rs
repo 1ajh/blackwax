@@ -204,7 +204,8 @@ impl App {
             None => ("", "", ""),
         };
         ui.set_now_title(title.into());
-        ui.set_now_artist(if p.message().is_empty() { artist } else { p.message() }.into());
+        ui.set_now_artist(artist.into());
+        ui.set_notice(p.message().into());
         ui.set_now_id(id.into());
         ui.set_playing(matches!(p.state(), State::Playing | State::Loading));
         let (position, duration) = (p.position(), p.duration());

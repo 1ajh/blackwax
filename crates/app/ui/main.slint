@@ -131,6 +131,7 @@ export component Main inherits Window {
     in property <string> now-id;
     in property <string> now-title;
     in property <string> now-artist;
+    in property <string> notice;       // shown in place of the artist
     in property <bool> playing;
     in property <float> progress;
     in property <string> elapsed;
@@ -315,7 +316,7 @@ export component Main inherits Window {
                     width: 28%;
                     alignment: center;
                     Label { text: root.now-title; }
-                    Label { text: root.now-artist; color: Theme.dim; font-size: 12px; }
+                    Label { text: root.notice != "" ? root.notice : root.now-artist; color: root.notice != "" ? Theme.accent : Theme.dim; font-size: 12px; }
                 }
                 VerticalLayout {
                     horizontal-stretch: 1;

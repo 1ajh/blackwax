@@ -12,7 +12,7 @@ Cider costs money, Apple's Windows app is sluggish, and Sidra is an Electron wra
 
 - **Unofficial.** It uses music.apple.com's private endpoints and public web token. Apple can break it, and it may conflict with their terms. The README will say so.
 - **DRM stays intact.** Windows' PlayReady decrypts using your own subscription. No key extraction, ripping or downloads, and PRs adding them are declined.
-- **Web-player quality (AAC).** No lossless or Atmos.
+- **Web-player quality (AAC).** No lossless or Atmos. Checked 2026-12-23: Apple lists PlayReady keys for its ALAC streams, but its licence server refuses them (status -1002) where it grants the AAC ones, and Windows reports no protected ALAC support.
 - **Windows only**, 10 (2004+) and 11, because playback depends on Windows' PlayReady.
 - **Licence is AGPL-3.0-only**, required by the reused code. The DRM files stay MPL-2.0. Slint is used under GPLv3, which AGPLv3 section 13 permits combining.
 - **Upstream is two weeks old with few users.** Its code gets reviewed as it is imported, not trusted blindly.
