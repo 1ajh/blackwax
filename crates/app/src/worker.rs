@@ -23,16 +23,92 @@ pub enum View {
     Album(Album),
     /// Every library song filed under this name.
     Artist(String),
-    /// These four come from Apple Music, by [`crate::catalog`].
+    /// Apple Music's recommendations, shown as shelves by [`crate::home`] and not in the list.
+    Home,
+    /// The rest come from Apple Music, by [`crate::catalog`].
     Online(String),
     OnlineAlbum(String),
     OnlineArtist(String),
     OnlinePlaylist(String),
+    /// The page of the album or artist of the catalogue song with this id, and what the library
+    /// files them under.
+    SongAlbum(String, Album),
+    SongArtist(String, String),
+    /// The page of the artist of the catalogue album with this id.
+    AlbumArtist(String),
+    /// The page of the artist with exactly this name.
+    NamedArtist(String),
+}
+
+/// What a name in the list leads to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Link {
+    Album,
+    Artist,
 }
 
 impl View {
     pub fn is_online(&self) -> bool {
-        matches!(self, View::Online(_) | View::OnlineAlbum(_) | View::OnlineArtist(_) | View::OnlinePlaylist(_))
+        use View::*;
+        matches!(
+            self,
+            Online(_)
+                | OnlineAlbum(_)
+                | OnlineArtist(_)
+                | OnlinePlaylist(_)
+                | SongAlbum(..)
+                | SongArtist(..)
+                | AlbumArtist(_)
+                | NamedArtist(_)
+        )
+    }
+
+    /// What the library has of a page Apple Music may not.
+    pub fn in_library(&self) -> Option<View> {
+        match self {
+            View::SongAlbum(_, album) => Some(View::Album(album.clone())),
+            View::SongArtist(_, name) => Some(View::Artist(name.clone())),
+            _ => None,
+        }
+    }
+
+    /// Apple Music's page of what the library shows a part of.
+    pub fn whole(&self) -> Option<View> {
+        match self {
+            View::Album(a) => a.catalog_id.clone().map(View::OnlineAlbum),
+            View::Artist(name) => Some(View::NamedArtist(name.clone())),
+            _ => None,
+        }
+    }
+}
+
+fn titled(name: &str, artist: &str) -> String {
+    if artist.is_empty() {
+        name.to_string()
+    } else {
+        format!("{name} - {artist}")
+    }
+}
+
+/// Where the names of a song lead, and the title there. An upload, which Apple Music does not know,
+/// leads to what the library has.
+pub fn song_link(s: &Song, to: Link) -> Option<(View, String)> {
+    let id = s.catalog_id.clone();
+    match to {
+        Link::Artist if s.artist.is_empty() => None,
+        Link::Artist => Some(match id {
+            Some(id) => (View::SongArtist(id, filed_under(s).to_string()), s.artist.clone()),
+            None => (View::Artist(filed_under(s).to_string()), filed_under(s).to_string()),
+        }),
+        Link::Album if s.album.is_empty() => None,
+        Link::Album => {
+            let album = Album { name: s.album.clone(), artist: filed_under(s).to_string(), ..Album::default() };
+            let view = match id {
+                Some(id) => View::SongAlbum(id, album),
+                None => View::Album(album),
+            };
+            Some((view, titled(&s.album, filed_under(s))))
+        }
     }
 }
 
@@ -55,9 +131,19 @@ impl Line {
         }
     }
 
+    /// Where a name in the row leads.
+    pub fn link(&self, to: Link) -> Option<(View, String)> {
+        match (self, to) {
+            (Line::Song(s), to) => song_link(s, to),
+            (Line::Album(a), Link::Artist) if !a.artist.is_empty() => {
+                Some((a.catalog_id.clone().map_or_else(|| View::NamedArtist(a.artist.clone()), View::AlbumArtist), a.artist.clone()))
+            }
+            _ => None,
+        }
+    }
+
     /// What opening the row shows, and its title. None for songs and headings.
-    fn opens(&self) -> Option<(View, String)> {
-        let both = |a: &str, b: &str| if b.is_empty() { a.to_string() } else { format!("{a} - {b}") };
+    pub fn opens(&self) -> Option<(View, String)> {
         match self {
             Line::Song(_) | Line::Heading(_) => None,
             Line::Album(a) => Some((
@@ -65,7 +151,7 @@ impl Line {
                     (None, Some(id)) => View::OnlineAlbum(id.clone()),
                     _ => View::Album(a.clone()),
                 },
-                both(&a.name, &a.artist),
+                titled(&a.name, &a.artist),
             )),
             Line::Artist(a, _) => {
                 let view = a.catalog_id.clone().map_or_else(|| View::Artist(a.name.clone()), View::OnlineArtist);
@@ -103,6 +189,11 @@ pub enum Ask {
     /// Play row `index` of what is shown, or open it.
     Open {
         index: usize,
+    },
+    /// Open the album or artist named in row `index`.
+    Follow {
+        index: usize,
+        to: Link,
     },
     /// Queue row `index`: its song, or the songs in it.
     Enqueue {
@@ -142,6 +233,8 @@ pub enum Answer {
         next: bool,
     },
     Playlists(Vec<(String, String)>),
+    /// The library has no songs.
+    Empty,
     Failed(String),
 }
 
@@ -224,7 +317,7 @@ impl Worker {
                     View::Playlist(id) => songs(library.playlist_songs(id)?),
                     View::Album(album) => songs(library.album_songs(album)?),
                     View::Artist(name) => songs(artist_songs(library, name)?),
-                    View::Online(_) | View::OnlineAlbum(_) | View::OnlineArtist(_) | View::OnlinePlaylist(_) => Vec::new(),
+                    _ => Vec::new(),
                 };
                 (self.generation, self.view) = (generation, view);
                 self.shown(library, answer)?;
@@ -251,6 +344,11 @@ impl Worker {
                     answer(Answer::Around { songs, index });
                 }
             }
+            Ask::Follow { index, to } => {
+                if let Some((view, title)) = self.rows(library, index, 1)?.pop().and_then(|l| l.link(to)) {
+                    answer(Answer::Open { view, title });
+                }
+            }
             Ask::Enqueue { index, next } => {
                 let songs = match self.rows(library, index, 1)?.pop() {
                     Some(Line::Song(song)) => vec![song],
@@ -265,9 +363,12 @@ impl Worker {
                 };
                 answer(Answer::Enqueue { songs, next });
             }
-            Ask::Reload | Ask::Forget => {
+            ask @ (Ask::Reload | Ask::Forget) => {
                 let lists = library.playlists()?;
                 answer(Answer::Playlists(lists.into_iter().filter_map(|p| Some((p.library_id.or(p.catalog_id)?, p.name))).collect()));
+                if matches!(ask, Ask::Reload) && library.song_count()? == 0 {
+                    answer(Answer::Empty);
+                }
             }
         }
         Ok(())
@@ -411,6 +512,35 @@ mod tests {
         let got = answers(ask(4));
         assert!(matches!(&got[..], [_, Answer::Open { view: View::OnlineAlbum(id), title }] if id == "9" && title == "Al - Ar"), "{got:?}");
         assert_eq!(answers(ask(0)).len(), 1, "a heading does nothing");
+    }
+
+    #[test]
+    fn names_lead_to_apple_music_and_an_uploads_to_the_library() {
+        let known = Song { catalog_id: Some("7".into()), artist: "A & B".into(), album: "Al".into(), ..Song::default() };
+        let (view, title) = song_link(&known, Link::Artist).unwrap();
+        assert_eq!((&view, title.as_str()), (&View::SongArtist("7".into(), "A & B".into()), "A & B"));
+        assert_eq!(view.in_library(), Some(View::Artist("A & B".into())), "for when Apple Music has no such page");
+        let (view, title) = song_link(&known, Link::Album).unwrap();
+        let filed = Album { name: "Al".into(), artist: "A & B".into(), ..Album::default() };
+        assert_eq!((&view, title.as_str()), (&View::SongAlbum("7".into(), filed.clone()), "Al - A & B"));
+        assert_eq!(view.in_library(), Some(View::Album(filed)));
+        assert_eq!(View::OnlineAlbum("9".into()).in_library(), None);
+        let upload = Song { catalog_id: None, album_artist: Some("A".into()), ..known };
+        assert_eq!(song_link(&upload, Link::Artist), Some((View::Artist("A".into()), "A".into())));
+        let album = Album { name: "Al".into(), artist: "A".into(), ..Album::default() };
+        assert_eq!(song_link(&upload, Link::Album), Some((View::Album(album.clone()), "Al - A".into())));
+        assert_eq!(song_link(&Song::default(), Link::Artist), None);
+        assert_eq!(song_link(&Song::default(), Link::Album), None);
+        assert_eq!(Line::Album(album.clone()).link(Link::Artist), Some((View::NamedArtist("A".into()), "A".into())));
+        let online = Album { catalog_id: Some("9".into()), ..album };
+        assert_eq!(Line::Album(online.clone()).link(Link::Artist), Some((View::AlbumArtist("9".into()), "A".into())));
+        assert_eq!(View::Album(online).whole(), Some(View::OnlineAlbum("9".into())));
+    }
+
+    #[test]
+    fn following_a_name_opens_it() {
+        let got = answers(vec![show(1, View::Search("song 299".into())), Ask::Follow { index: 0, to: Link::Artist }]);
+        assert!(matches!(&got[..], [_, Answer::Open { view: View::SongArtist(id, _), .. }] if id == "299"), "{got:?}");
     }
 
     #[test]

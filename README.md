@@ -11,6 +11,9 @@ webview in the player. True black, keyboard friendly, free and open source.
 
 ## What it does
 
+- **Home** with Apple Music's picks for you: your mixes, new releases, what you played lately
+- Artist and album names are links, to pages with top songs, albums, singles and similar artists
+- The playing song's cover under the sidebar, if you want it there
 - Your library as a dense, sortable list: songs, albums, artists and playlists
 - Instant filtering, and search of all of Apple Music
 - Queue, shuffle, repeat, media keys, and a choice of audio output
@@ -33,7 +36,7 @@ Measured on one Windows 10 PC, release build, library of about 2,200 songs unles
 | Search in 50,000 songs, 95th percentile | 0.8 ms |
 | Next song in the queue, press to sound | about 25 ms |
 | First song after launch, press to sound | about 1 s |
-| Window's memory (private) | 8 to 12 MB |
+| Window's memory (private) | 8 to 12 MB, about 18 MB with Home's covers |
 | Window's CPU when idle | 0% |
 | Playback engine's memory, only while playing | about 140 MB |
 
@@ -78,6 +81,7 @@ target\release\farfromthetree.exe
 | `Ctrl+Left`, `Ctrl+Right` | Previous, next |
 | `Backspace`, `Alt+Left` | Back |
 | `Q`, `L`, `Esc` | Queue, lyrics, close the panel |
+| `C` | Show or hide the album cover |
 
 Right-click a row to play it next or add it to the queue.
 

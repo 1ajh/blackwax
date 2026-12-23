@@ -16,11 +16,13 @@ pub struct Settings {
     pub accent: String,
     /// Show the song on Discord.
     pub discord: bool,
+    /// Show the playing song's cover under the sidebar.
+    pub cover: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { volume: 0.5, output: None, accent: "#ff7a45".into(), discord: false }
+        Settings { volume: 0.5, output: None, accent: "#ff7a45".into(), discord: false, cover: true }
     }
 }
 
@@ -66,7 +68,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("farfromthetree-settings-{}", std::process::id()));
         let file = dir.join("settings.json");
         assert_eq!(load(&file), Settings::default());
-        let s = Settings { volume: 0.25, output: Some("x".into()), accent: "#00ff00".into(), discord: true };
+        let s = Settings { volume: 0.25, output: Some("x".into()), accent: "#00ff00".into(), discord: true, cover: false };
         save(&file, &s).unwrap();
         assert_eq!(load(&file), s);
         std::fs::write(&file, "{\"volume\": 0.75}").unwrap();

@@ -20,6 +20,8 @@ The interface thread draws and nothing else: no network, no database.
 - The **library thread** (`worker.rs`) owns the database. The list asks it for pages of 128 rows.
   Every request carries a generation number, and answers to an old one are dropped.
 - **Apple Music** requests (`catalog.rs`, lyrics, sync) each run on a thread that ends with them.
+- **Covers** (`home.rs`) are fetched and decoded by six threads when they first come on screen, at the
+  size they are drawn. The latest 160 are kept in memory and none on disk.
 - **Plugins** have a thread each and a short queue that is never waited on.
 
 Slint draws in software. Its GPU renderer took a second and 145 MB to start, against 40 ms and 8 MB.

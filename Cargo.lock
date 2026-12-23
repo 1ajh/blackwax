@@ -1245,6 +1245,7 @@ dependencies = [
  "farfromthetree-plugins",
  "farfromthetree-protocol",
  "farfromthetree-secrets",
+ "image",
  "serde",
  "serde_json",
  "slint",

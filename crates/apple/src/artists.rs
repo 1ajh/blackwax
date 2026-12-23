@@ -5,7 +5,7 @@
 
 use crate::api::check_id;
 use crate::client::Client;
-use crate::models::{Artist, Song};
+use crate::models::{Album, Artist, Song};
 use crate::wire::{self, Res};
 use anyhow::{Context, Result};
 use serde::de::DeserializeOwned;
@@ -21,6 +21,24 @@ impl Client {
         let path = format!("/v1/catalog/{}/songs/{}/artists", self.storefront, check_id(song_id)?);
         match self.api_text(&path, &[])? {
             Some(body) => artists_body(&body).with_context(|| format!("GET {path}")),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// The artists of a catalogue album, its main artist first. None for a compilation.
+    pub fn album_artists(&self, album_id: &str) -> Result<Vec<Artist>> {
+        let path = format!("/v1/catalog/{}/albums/{}/artists", self.storefront, check_id(album_id)?);
+        match self.api_text(&path, &[])? {
+            Some(body) => artists_body(&body).with_context(|| format!("GET {path}")),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// The catalogue albums a catalogue song is on, the one it was released on first.
+    pub fn song_albums(&self, song_id: &str) -> Result<Vec<Album>> {
+        let path = format!("/v1/catalog/{}/songs/{}/albums", self.storefront, check_id(song_id)?);
+        match self.api_text(&path, &[])? {
+            Some(body) => view_body(&body, "albums", wire::album).with_context(|| format!("GET {path}")),
             None => Ok(Vec::new()),
         }
     }
@@ -141,6 +159,15 @@ mod tests {
         let b = artists_body(SONG_WITH_ARTISTS).unwrap();
         assert_eq!(ids_of(&b), ["100001", "100002"]);
         assert_eq!(b[1].name, "", "an identifier-only artist still has its id");
+    }
+
+    #[test]
+    fn a_songs_albums_read_from_the_relationship() {
+        let body = r#"{"data":[{"id":"1440000000","type":"albums","attributes":{"name":"First","artistName":"Main Artist"}},
+            {"id":"1","type":"songs"}]}"#;
+        let albums = view_body(body, "albums", wire::album).unwrap();
+        assert_eq!(albums.len(), 1);
+        assert_eq!((albums[0].catalog_id.as_deref(), albums[0].name.as_str()), (Some("1440000000"), "First"));
     }
 
     #[test]

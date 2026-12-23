@@ -3,6 +3,7 @@
 #![cfg_attr(all(not(test), not(debug_assertions)), windows_subsystem = "windows")]
 
 mod catalog;
+mod home;
 mod lyrics;
 mod player;
 mod plugins;
@@ -31,12 +32,15 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
-use worker::{Answer, Ask, View};
+use worker::{song_link, Answer, Ask, Line, Link, View};
 
 const SORTS: [SongSort; 4] = [SongSort::Name, SongSort::Artist, SongSort::Album, SongSort::DateAdded];
 const ACCENTS: [&str; 6] = ["#ff7a45", "#ff4d6d", "#b388ff", "#4da3ff", "#3ddc97", "#ededed"];
 /// Songs the queue panel lists; the rest are only counted.
 const QUEUE_SHOWN: usize = 200;
+/// How long Home stays as it is before it is asked for again.
+const HOME_FRESH: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+const ASKING: &str = "Asking Apple Music...";
 
 thread_local! {
     /// The app, for what other threads hand to the UI thread.
@@ -52,6 +56,21 @@ fn on_ui(f: impl FnOnce(&App) + Send + 'static) {
     });
 }
 
+/// Something opened, and where its list was left.
+#[derive(Clone)]
+struct Place {
+    view: View,
+    title: String,
+    selected: i32,
+    scroll: f32,
+}
+
+impl Place {
+    fn new(view: View, title: String) -> Place {
+        Place { view, title, selected: 0, scroll: 0.0 }
+    }
+}
+
 struct App {
     ui: Main,
     rows: Rc<rows::Rows>,
@@ -60,7 +79,17 @@ struct App {
     asks: Sender<Ask>,
     generation: Cell<u64>,
     /// What was opened, one inside the other, each with its title. The first is the sidebar's.
-    places: RefCell<Vec<(View, String)>>,
+    places: RefCell<Vec<Place>>,
+    /// Going back: the selected row and the scroll of the list about to be shown.
+    back_to: Cell<Option<(i32, f32)>>,
+    /// Why the library's part is shown and not Apple Music's page.
+    instead: RefCell<Option<String>>,
+    home: RefCell<home::Home>,
+    /// When Home was last asked for; None when it has to be.
+    home_asked: Cell<Option<std::time::Instant>>,
+    covers: Rc<home::Covers>,
+    /// The address of the cover in the sidebar.
+    now_cover: RefCell<Option<String>>,
     catalog: Arc<catalog::Catalog>,
     outputs: RefCell<Vec<Output>>,
     /// The queue as the panel last showed it.
@@ -97,6 +126,10 @@ fn main() -> Result<()> {
     player.set_output(saved.output.clone());
 
     let rows = Rc::new(rows::Rows::new(asks.clone()));
+    let catalog = Arc::<catalog::Catalog>::default();
+    let (want, wanted) = std::sync::mpsc::channel();
+    home::fetch_covers(&catalog, wanted);
+    ui.set_cover_shown(saved.cover);
     ui.set_rows(ModelRc::from(rows.clone()));
     ui.set_volume(saved.volume as f32);
     if let Some(accent) = colour(&saved.accent) {
@@ -109,8 +142,14 @@ fn main() -> Result<()> {
         settings: RefCell::new(saved),
         asks,
         generation: Cell::new(0),
-        places: RefCell::new(vec![(View::Songs(SongSort::Name), String::new())]),
-        catalog: Arc::default(),
+        places: RefCell::new(vec![Place::new(View::Home, String::new())]),
+        back_to: Cell::new(None),
+        instead: RefCell::default(),
+        home: RefCell::default(),
+        home_asked: Cell::new(None),
+        covers: Rc::new(home::Covers::new(want)),
+        now_cover: RefCell::new(None),
+        catalog,
         outputs: RefCell::default(),
         queue_version: Cell::new(None),
         keys: RefCell::new(None),
@@ -125,7 +164,7 @@ fn main() -> Result<()> {
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     connect(&ui, &app);
-    ui.set_view_id("songs".into());
+    ui.set_view_id("home".into());
     ui.set_accents(ModelRc::new(VecModel::from(ACCENTS.iter().filter_map(|a| colour(a)).collect::<Vec<_>>())));
     let signed_out = !farfromthetree_apple::user_token_file().exists();
     app.ui.set_signed_out(signed_out);
@@ -164,12 +203,19 @@ fn connect(ui: &Main, app: &Rc<App>) {
     }
     on!(on_show, |app, id| {
         let view = match id.as_str() {
+            "home" => {
+                // Pressed on Home itself: new picks.
+                if app.ui.get_home() {
+                    app.home_asked.set(None);
+                }
+                View::Home
+            }
             "songs" => View::Songs(SongSort::Name),
             "albums" => View::Albums,
             "artists" => View::Artists,
             id => View::Playlist(id.to_string()),
         };
-        *app.places.borrow_mut() = vec![(view, String::new())];
+        *app.places.borrow_mut() = vec![Place::new(view, String::new())];
         app.ui.set_view_id(id);
         app.show();
     });
@@ -191,8 +237,35 @@ fn connect(ui: &Main, app: &Rc<App>) {
     on!(on_back, |app| {
         if app.places.borrow().len() > 1 {
             app.places.borrow_mut().pop();
+            app.back_to.set(app.places.borrow().last().map(|p| (p.selected, p.scroll)));
             app.show();
         }
+    });
+    on!(on_open_card, |app, shelf, card| app.open_card(shelf as usize, card as usize));
+    on!(on_card_artist, |app, shelf, card| {
+        let link = app.home.borrow().shelf(shelf as usize).get(card as usize).and_then(|l| l.link(Link::Artist));
+        app.go(link);
+    });
+    on!(on_follow, |app, i, artist| {
+        let _ = app.asks.send(Ask::Follow { index: i.max(0) as usize, to: if artist { Link::Artist } else { Link::Album } });
+    });
+    on!(on_follow_now, |app, artist| {
+        let link = app.player.borrow().current().and_then(|s| song_link(s, if artist { Link::Artist } else { Link::Album }));
+        app.go(link);
+    });
+    on!(on_queue_artist, |app, i| {
+        let link = app.player.borrow().song(i as usize).and_then(|s| song_link(s, Link::Artist));
+        app.go(link);
+    });
+    on!(on_whole, |app| {
+        let link = app.places.borrow().last().and_then(|p| Some((p.view.whole()?, p.title.clone())));
+        app.go(link);
+    });
+    on!(on_show_cover, |app, on| {
+        app.settings.borrow_mut().cover = on;
+        app.ui.set_cover_shown(on);
+        app.refresh();
+        app.save();
     });
     on!(on_search_online, |app, text| {
         let text = text.trim().to_string();
@@ -257,13 +330,137 @@ impl App {
     }
 
     fn open(&self, view: View, title: String) {
-        self.places.borrow_mut().push((view, title));
+        {
+            let mut places = self.places.borrow_mut();
+            if let Some(here) = places.last_mut() {
+                // The same name again leads nowhere new.
+                if here.view == view {
+                    return;
+                }
+                (here.selected, here.scroll) = (self.ui.get_selected(), self.ui.get_scroll());
+            }
+            places.push(Place::new(view, title));
+        }
         self.show();
+    }
+
+    fn go(&self, link: Option<(View, String)>) {
+        if let Some((view, title)) = link {
+            self.open(view, title);
+        }
+    }
+
+    /// Opens a card of Home. A song plays, with the shelf's other songs after it.
+    fn open_card(&self, shelf: usize, card: usize) {
+        let (link, songs) = {
+            let home = self.home.borrow();
+            let lines = home.shelf(shelf);
+            let songs: Vec<_> = lines.iter().map(|l| if let Line::Song(s) = l { Some(s.clone()) } else { None }).collect();
+            (lines.get(card).and_then(Line::opens), songs)
+        };
+        if let Some(Some(song)) = songs.get(card).cloned() {
+            let at = songs[..card].iter().flatten().count();
+            self.act(|p| {
+                p.play(song);
+                p.surround(songs.into_iter().flatten().collect(), at);
+            });
+        } else {
+            self.go(link);
+        }
+    }
+
+    /// Shows Home, and asks Apple for it when there is none or it is old.
+    fn show_home(&self) {
+        if self.ui.get_signed_out() || self.home_asked.get().is_some_and(|t| t.elapsed() < HOME_FRESH) {
+            return;
+        }
+        let asked = std::time::Instant::now();
+        self.home_asked.set(Some(asked));
+        self.set_home(Vec::new());
+        self.ui.set_empty_note(ASKING.into());
+        let catalog = self.catalog.clone();
+        std::thread::spawn(move || {
+            let found = catalog.home();
+            on_ui(move |app| {
+                // Asked for again meanwhile, or signed out.
+                if app.home_asked.get() != Some(asked) {
+                    return;
+                }
+                let note = match found {
+                    Ok(shelves) => {
+                        app.set_home(shelves);
+                        "Apple Music has no picks for you yet".to_string()
+                    }
+                    Err(e) => {
+                        app.home_asked.set(None);
+                        format!("{}\nPress Home to try again", app.failed("Home did not load", &e))
+                    }
+                };
+                if app.ui.get_home() {
+                    app.ui.set_empty_note(note.into());
+                }
+            });
+        });
+    }
+
+    fn set_home(&self, shelves: Vec<catalog::Shelf>) {
+        // At the size they are drawn: the renderer does not smooth what it shrinks.
+        let (home, shown) = home::Home::new(shelves, self.pixels(self.ui.get_cover_size()), &self.covers);
+        *self.home.borrow_mut() = home;
+        self.ui.set_shelves(shown);
+        self.ui.invoke_home_top();
+    }
+
+    fn pixels(&self, length: f32) -> u32 {
+        (length * self.ui.window().scale_factor()).round() as u32
+    }
+
+    fn got_cover(&self, url: &str, pixels: Option<home::Pixels>) {
+        self.covers.put(url, pixels);
+        self.home.borrow().arrived(url);
+        if self.now_cover.borrow().as_deref() == Some(url) {
+            self.draw_cover(url);
+        }
+    }
+
+    fn draw_cover(&self, url: &str) {
+        let image = self.covers.get(url);
+        self.ui.set_has_cover(image.is_some());
+        self.ui.set_now_cover(image.unwrap_or_default());
+    }
+
+    /// Puts the playing song's cover in the sidebar, unless it is there or hidden.
+    fn show_now_cover(&self, artwork: Option<&str>) {
+        let artwork = artwork.filter(|_| self.ui.get_cover_shown());
+        let url = artwork.map(|a| farfromthetree_apple::artwork_url(a, self.pixels(200.0)));
+        if *self.now_cover.borrow() == url {
+            return;
+        }
+        self.now_cover.borrow_mut().clone_from(&url);
+        match url {
+            Some(url) => self.draw_cover(&url),
+            None => {
+                self.ui.set_has_cover(false);
+                self.ui.set_now_cover(slint::Image::default());
+            }
+        }
+    }
+
+    /// Lists nothing, and says why.
+    fn list_nothing(&self, generation: u64, note: &str) {
+        self.rows.reset(generation, 0, Vec::new());
+        self.ui.set_count(0);
+        self.ui.set_empty_note(note.into());
     }
 
     /// Lists what the sidebar, the filter, the sort and what was opened say.
     fn show(&self) {
-        let (view, title) = self.places.borrow().last().cloned().expect("the sidebar's place always stays");
+        let Place { view, title, .. } = self.places.borrow().last().cloned().expect("the sidebar's place always stays");
+        let back_to = self.back_to.take();
+        self.instead.take();
+        if !self.busy.get() {
+            self.ui.set_status("".into());
+        }
         let query = self.query.borrow().clone();
         let top = self.places.borrow().len() == 1;
         let view = match view {
@@ -275,13 +472,32 @@ impl App {
         };
         self.ui.set_place(title.into());
         self.ui.set_sortable(matches!(view, View::Songs(_)));
+        self.ui.set_partial(view.whole().is_some());
+        let was_home = self.ui.get_home();
+        self.ui.set_home(view == View::Home);
         let generation = self.generation.get() + 1;
         self.generation.set(generation);
+        if view == View::Home {
+            if self.home_asked.get().is_some() {
+                self.ui.set_empty_note(ASKING.into());
+            }
+            self.show_home();
+            return;
+        }
+        self.back_to.set(back_to);
         if !view.is_online() {
+            if was_home {
+                // Not the list from before Home, for the moment until this one is here.
+                self.list_nothing(generation, "");
+            }
             let _ = self.asks.send(Ask::Show { generation, view });
             return;
         }
-        self.ui.set_status("Asking Apple Music...".into());
+        if let Some(found) = self.catalog.kept(&view) {
+            self.found(generation, view, found);
+            return;
+        }
+        self.list_nothing(generation, ASKING);
         let catalog = self.catalog.clone();
         std::thread::spawn(move || {
             let found = catalog.fetch(&view);
@@ -290,24 +506,44 @@ impl App {
                 if app.generation.get() != generation {
                     return;
                 }
-                app.ui.set_status("".into());
-                let lines = found.unwrap_or_else(|e| {
-                    app.failed("Apple Music did not answer", &e);
-                    Vec::new()
-                });
-                let _ = app.asks.send(Ask::Hold { generation, view, lines });
+                match found {
+                    Ok(found) => app.found(generation, view, found),
+                    Err(e) => {
+                        let why = app.failed("This did not open", &e);
+                        app.ui.set_empty_note(why.as_str().into());
+                        if let Some(local) = view.in_library() {
+                            if let Some(here) = app.places.borrow_mut().last_mut() {
+                                here.view = local;
+                            }
+                            app.show();
+                            *app.instead.borrow_mut() = Some(why);
+                        }
+                    }
+                }
             });
         });
     }
 
+    fn found(&self, generation: u64, view: View, found: catalog::Found) {
+        if let Some(title) = found.title {
+            self.ui.set_place(title.as_str().into());
+            if let Some(here) = self.places.borrow_mut().last_mut() {
+                here.title = title;
+            }
+        }
+        let _ = self.asks.send(Ask::Hold { generation, view, lines: found.lines });
+    }
+
     /// Says what went wrong, and asks for a sign-in when Apple no longer accepts this one.
-    fn failed(&self, what: &str, e: &anyhow::Error) {
+    fn failed(&self, what: &str, e: &anyhow::Error) -> String {
         let why = format!("{e:#}");
         if why.contains("HTTP 401") || why.contains("HTTP 403") {
             self.refused();
             self.catalog.forget();
         }
-        self.ui.set_status(if farfromthetree_apple::offline(e) { NO_CONNECTION.into() } else { format!("{what}: {why}").into() });
+        let why = if farfromthetree_apple::offline(e) { NO_CONNECTION.to_string() } else { format!("{what}: {why}") };
+        self.ui.set_status(why.as_str().into());
+        why
     }
 
     fn answer(&self, answer: Answer) {
@@ -315,14 +551,19 @@ impl App {
             Answer::Shown { generation, count, first } if generation == self.generation.get() => {
                 self.rows.reset(generation, count, first);
                 self.ui.set_count(count as i32);
-                self.ui.invoke_to_top();
+                let instead = self.instead.take();
+                let nothing = if self.query.borrow().is_empty() { "Nothing here yet" } else { "Nothing matches" };
+                self.ui.set_empty_note(instead.as_deref().unwrap_or(if self.busy.get() { "" } else { nothing }).into());
+                match self.back_to.take() {
+                    Some((selected, scroll)) => self.ui.invoke_go_to(selected, scroll),
+                    None => self.ui.invoke_to_top(),
+                }
                 if let Some(t) = self.started.take() {
                     eprintln!("list ready after {} ms", t.elapsed().as_millis());
                 }
-                if count == 0 && self.ui.get_sortable() && !self.ui.get_signed_out() {
-                    self.first_sync();
-                }
             }
+            Answer::Empty if !self.ui.get_signed_out() => self.first_sync(),
+            Answer::Empty => {}
             Answer::Shown { .. } => {}
             Answer::Page { generation, page, lines } => self.rows.page(generation, page, lines),
             Answer::Open { view, title } => self.open(view, title),
@@ -365,9 +606,17 @@ impl App {
         self.ui.set_signed_out(true);
         self.ui.set_status(if self.busy.get() { "Stopping the sync..." } else { "" }.into());
         let _ = self.asks.send(Ask::Forget);
-        *self.places.borrow_mut() = vec![(View::Songs(SongSort::Name), String::new())];
-        self.ui.set_view_id("songs".into());
+        *self.places.borrow_mut() = vec![Place::new(View::Home, String::new())];
+        self.ui.set_view_id("home".into());
+        self.forget_home();
         self.show();
+    }
+
+    /// What was picked for one account is not shown to another.
+    fn forget_home(&self) {
+        self.home_asked.set(None);
+        self.set_home(Vec::new());
+        self.covers.clear();
     }
 
     /// Puts the player's state on screen. Slint redraws only what changed.
@@ -378,6 +627,7 @@ impl App {
             Some(s) => (s.name.as_str(), s.artist.as_str(), s.catalog_id.as_deref().unwrap_or_default()),
             None => ("", "", ""),
         };
+        self.show_now_cover(p.current().and_then(|s| s.artwork.as_deref()));
         ui.set_now_title(title.into());
         ui.set_now_artist(artist.into());
         ui.set_notice(p.message().into());
@@ -567,9 +817,10 @@ impl App {
                 // Signed out before it began.
                 Err(_) if stop.load(Ordering::SeqCst) => app.set_busy(false, ""),
                 Ok(Some(songs)) => {
-                    app.set_busy(false, &format!("{songs} songs"));
                     let _ = app.asks.send(Ask::Reload);
+                    app.set_busy(false, "");
                     app.show();
+                    app.ui.set_status(format!("{songs} songs").into());
                 }
                 Err(e) => {
                     app.set_busy(false, "");
@@ -594,7 +845,9 @@ impl App {
                     app.ui.set_expired(false);
                     app.ui.set_signed_out(false);
                     app.catalog.forget();
+                    app.forget_home();
                     app.sync();
+                    app.show();
                 }
                 Ok(Some(2)) => app.set_busy(false, ""),
                 Ok(_) => app.set_busy(false, "The sign-in did not work"),

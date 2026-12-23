@@ -102,6 +102,11 @@ impl<E: EngineLink> Player<E> {
         self.queue.entries().iter().enumerate().skip(from).take(n).map(|(i, e)| (i, &*e.song))
     }
 
+    /// The queue's song `index`.
+    pub fn song(&self, index: usize) -> Option<&Song> {
+        self.queue.entries().get(index).map(|e| &*e.song)
+    }
+
     /// How many songs come after this one.
     pub fn left(&self) -> usize {
         self.queue.len() - self.queue.pos().map_or(0, |p| p + 1)
