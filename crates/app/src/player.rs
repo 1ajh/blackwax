@@ -5,7 +5,7 @@ use blackwax_library::Song;
 use blackwax_player::engine::EngineLink;
 use blackwax_player::queue::{Queue, Repeat};
 use blackwax_player::rng::Rng;
-use blackwax_protocol::{needs_sign_in, Command, Event};
+use blackwax_protocol::{needs_sign_in, Command, Event, NO_CONNECTION};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -36,6 +36,9 @@ pub struct Player<E> {
     /// The engine went away under a playing song and was started again; cleared once it plays.
     restarted: bool,
     failures: u32,
+    /// The connection went away under the current song: the engine no longer holds it, so carrying
+    /// on means starting it again from its place.
+    lost: bool,
     message: String,
     sign_in: bool,
     /// Counts changes to the queue, so the panel is rebuilt only then.
@@ -56,6 +59,7 @@ impl<E: EngineLink> Player<E> {
             engine_up: false,
             restarted: false,
             failures: 0,
+            lost: false,
             message: String::new(),
             sign_in: false,
             version: 0,
@@ -180,7 +184,7 @@ impl<E: EngineLink> Player<E> {
                 self.state = State::Paused;
                 self.send(Command::Pause);
             }
-            State::Paused if self.engine_up => {
+            State::Paused if self.engine_up && !self.lost => {
                 self.state = State::Playing;
                 self.send(Command::Resume);
             }
@@ -290,6 +294,14 @@ impl<E: EngineLink> Player<E> {
                     self.state = State::Paused;
                 }
             }
+            // Nothing is wrong with the song, and the next one would fail too: stay on it.
+            Event::Error { catalog_id: Some(id), message, .. } if self.is_current(&id) && message == NO_CONNECTION => {
+                self.lost = true;
+                self.message = message;
+                if self.state != State::Stopped {
+                    self.state = State::Paused;
+                }
+            }
             Event::Error { catalog_id: Some(id), message, .. } if self.is_current(&id) => {
                 self.failures += 1;
                 let name = self.queue.current().map(|s| s.name.clone()).unwrap_or_default();
@@ -328,7 +340,7 @@ impl<E: EngineLink> Player<E> {
                 self.position = position;
                 self.plays += u64::from(position <= 0.0);
                 self.state = State::Loading;
-                self.restarted = false;
+                (self.restarted, self.lost) = (false, false);
                 self.message.clear();
                 self.send(Command::Play { catalog_id: id, position: (position > 0.0).then_some(position) });
                 return;
@@ -510,6 +522,52 @@ mod tests {
         assert_eq!(p.state(), State::Stopped);
         assert_eq!(p.current().unwrap().name, "c");
         assert!(p.message().contains("c: no"));
+    }
+
+    fn lost(id: Option<&str>) -> Event {
+        Event::Error { catalog_id: id.map(Into::into), message: blackwax_protocol::NO_CONNECTION.into(), fatal: id.is_none() }
+    }
+
+    #[test]
+    fn a_lost_connection_keeps_the_chosen_song_and_play_tries_it_again() {
+        let mut p = playing(&["a", "b", "c"], 0);
+        p.next();
+        p.engine.take_sent();
+        say(&mut p, lost(Some("b")));
+        assert_eq!((p.current().unwrap().name.as_str(), p.state()), ("b", State::Paused));
+        assert_eq!(p.message(), blackwax_protocol::NO_CONNECTION);
+        assert_eq!(p.engine.take_sent(), []);
+        // The engine is still up but holds no song: it is told to play, not to resume.
+        p.toggle();
+        assert_eq!(p.engine.take_sent(), [play("b", None)]);
+        assert_eq!(p.message(), "");
+        say(&mut p, started("b", 0.0));
+        p.toggle();
+        p.toggle();
+        assert!(p.engine.take_sent().ends_with(&[Command::Pause, Command::Resume]));
+    }
+
+    #[test]
+    fn a_song_cut_off_by_a_lost_connection_carries_on_from_its_place() {
+        let mut p = playing(&["a", "b"], 0);
+        say(&mut p, at("a", 42.0));
+        say(&mut p, lost(Some("a")));
+        p.toggle();
+        assert_eq!(p.engine.take_sent(), [play("a", Some(42.0))]);
+    }
+
+    #[test]
+    fn an_engine_that_cannot_start_offline_is_not_started_again_by_itself() {
+        let mut p = Player::new(RecordingEngine::default());
+        p.play(song("a"));
+        p.engine.take_sent();
+        say(&mut p, lost(None));
+        say(&mut p, Event::Exiting { reason: "no connection".into() });
+        assert_eq!(p.engine.take_sent(), []);
+        assert_eq!((p.state(), p.message()), (State::Paused, blackwax_protocol::NO_CONNECTION));
+        assert!(!p.take_sign_in());
+        p.toggle();
+        assert_eq!(p.engine.take_sent(), [play("a", None)]);
     }
 
     #[test]

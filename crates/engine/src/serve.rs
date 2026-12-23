@@ -27,7 +27,7 @@
 
 use crate::apple::Client;
 use crate::drm::Drm;
-use crate::fatal::{fatal_of, forget_dev_token, playready_unavailable, start_client, user_token_present, Fatal};
+use crate::fatal::{fatal_of, forget_dev_token, playready_unavailable, start_client, told, user_token_present, Fatal};
 use crate::meter;
 use crate::outbox::Outbox;
 use crate::player::{is_no_license, load_seed, prepare, retire, save_seed, Prepared, Track, TrackEvent, Waker};
@@ -251,6 +251,10 @@ pub fn serve() -> Result<()> {
             }
             // About this start only (no network, say): the app hears why, and may try again.
             eprintln!("starting failed: {e:#}");
+            if blackwax_apple::offline(&e) {
+                // Fatal, so the app does not start another engine by itself; playing again does.
+                out.emit(Event::Error { catalog_id: None, message: blackwax_protocol::NO_CONNECTION.into(), fatal: true });
+            }
             let why = crate::apple::clip(&format!("{e:#}"), 160);
             out.emit(Event::Exiting { reason: format!("it could not start: {why}") });
             return leave(out, move || drop(warm_track));
@@ -567,7 +571,8 @@ pub fn serve() -> Result<()> {
                         }
                         if pending.as_ref().is_some_and(|q| q.catalog_id == id) {
                             pending = None;
-                            out.emit(Event::Error { catalog_id: Some(id), message: format!("{e:#}"), fatal: false });
+                            eprintln!("playing {id} failed: {e:#}");
+                            out.emit(Event::Error { catalog_id: Some(id), message: told(&e), fatal: false });
                         } else {
                             eprintln!("prefetch {id} failed: {e:#}");
                         }

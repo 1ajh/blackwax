@@ -13,6 +13,10 @@ pub const SIGN_IN_REFUSED: &str = "Apple Music did not accept your sign-in";
 /// The fatal [`Event::Error`] message when there is no sign-in at all yet.
 pub const SIGN_IN_MISSING: &str = "You are not signed in to Apple Music";
 
+/// The [`Event::Error`] message when Apple Music cannot be reached. It says nothing about the song,
+/// so the player keeps it, and its place, for when the connection is back.
+pub const NO_CONNECTION: &str = "No connection to Apple Music";
+
 /// Whether a fatal error message means "sign in" (as opposed to, say, PlayReady being unavailable).
 pub fn needs_sign_in(message: &str) -> bool {
     message == SIGN_IN_REFUSED || message == SIGN_IN_MISSING
@@ -101,7 +105,7 @@ pub enum Event {
         catalog_id: Option<String>,
         message: String,
         /// The engine cannot play any song until the user acts: Apple refused the sign-in token,
-        /// none is set up, or Windows' PlayReady is not available. The engine exits right after
+        /// none is set up, Apple could not be reached at start-up, or Windows' PlayReady is not available. The engine exits right after
         /// (a later Play starts a fresh one), and the app sends nothing more by itself. Lines
         /// from engines that predate the field read as false: an error about one song.
         #[serde(default)]

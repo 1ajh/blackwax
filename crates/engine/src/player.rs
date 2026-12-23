@@ -570,7 +570,11 @@ impl Track {
                             let first = {
                                 let mut st = dl.lock();
                                 let first = st.stalled.is_none();
-                                st.stalled = Some(format!("downloading the song failed: {e:#}"));
+                                st.stalled = Some(if blackwax_apple::offline(e) {
+                                    blackwax_protocol::NO_CONNECTION.into()
+                                } else {
+                                    format!("downloading the song failed: {e:#}")
+                                });
                                 first
                             };
                             if first {

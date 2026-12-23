@@ -128,6 +128,15 @@ pub fn check_token(e: anyhow::Error, call: Call) -> anyhow::Error {
     }
 }
 
+/// What the app is told about a failed song: that Apple cannot be reached, or the error itself.
+pub fn told(e: &anyhow::Error) -> String {
+    if blackwax_apple::offline(e) {
+        blackwax_protocol::NO_CONNECTION.into()
+    } else {
+        format!("{e:#}")
+    }
+}
+
 /// The fatal verdict an error carries, if any (through any context added on top).
 pub fn fatal_of(e: &anyhow::Error) -> Option<&Fatal> {
     e.downcast_ref::<Fatal>()

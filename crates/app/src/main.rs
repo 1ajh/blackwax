@@ -20,6 +20,7 @@ use blackwax_player::media_keys::{self, MediaKey, MediaKeys, Shown, Status};
 use blackwax_player::outputs::{self, Output};
 use blackwax_player::queue::Repeat;
 use blackwax_plugins::{Now, Track};
+use blackwax_protocol::NO_CONNECTION;
 use player::{Player, State};
 use settings::Settings;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
@@ -296,7 +297,7 @@ impl App {
             self.ui.set_signed_out(true);
             self.catalog.forget();
         }
-        self.ui.set_status(format!("{what}: {why}").into());
+        self.ui.set_status(if blackwax_apple::offline(e) { NO_CONNECTION.into() } else { format!("{what}: {why}").into() });
     }
 
     fn answer(&self, answer: Answer) {
@@ -426,7 +427,11 @@ impl App {
                 lines
             }
             Err(e) => {
-                self.ui.set_lyrics_note(format!("No lyrics: {e:#}").into());
+                self.ui.set_lyrics_note(if blackwax_apple::offline(&e) {
+                    NO_CONNECTION.into()
+                } else {
+                    format!("No lyrics: {e:#}").into()
+                });
                 Vec::new()
             }
         };
