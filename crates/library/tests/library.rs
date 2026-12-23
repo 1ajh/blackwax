@@ -34,16 +34,10 @@ fn ranking_puts_name_above_artist_above_album_then_shorter_names() {
         song("6", "Unrelated", "Other", "Other"),
     ]);
     let hits = lib.search("halo", 50).unwrap();
-    assert_eq!(
-        names(&hits),
-        ["Halo", "Halogen", "Halo (Live at Wembley Stadium)", "Angel", "Something Else"]
-    );
+    assert_eq!(names(&hits), ["Halo", "Halogen", "Halo (Live at Wembley Stadium)", "Angel", "Something Else"]);
     // Same ordering with a page smaller than the first tier, and across tiers.
     assert_eq!(names(&lib.search("halo", 2).unwrap()), ["Halo", "Halogen"]);
-    assert_eq!(
-        names(&lib.search("halo", 4).unwrap()),
-        ["Halo", "Halogen", "Halo (Live at Wembley Stadium)", "Angel"]
-    );
+    assert_eq!(names(&lib.search("halo", 4).unwrap()), ["Halo", "Halogen", "Halo (Live at Wembley Stadium)", "Angel"]);
 }
 
 #[test]
@@ -58,10 +52,7 @@ fn multi_term_ranking_sums_each_terms_best_column() {
         song("6", "Halo", "Someone Else", "Nothing"),             // no beyonce: excluded
     ]);
     let hits = lib.search("beyonce halo", 50).unwrap();
-    assert_eq!(
-        names(&hits),
-        ["Beyonce Halo Tribute", "Halo", "Run", "Halo Song", "Crazy in Love"]
-    );
+    assert_eq!(names(&hits), ["Beyonce Halo Tribute", "Halo", "Run", "Halo Song", "Crazy in Love"]);
     // Term order does not matter.
     assert_eq!(names(&lib.search("halo beyonce", 50).unwrap()), names(&hits));
 }
@@ -162,10 +153,9 @@ fn the_word_after_an_apostrophe_is_searchable() {
 fn every_term_counts_even_in_long_queries() {
     let _g = serial();
     let words = [
-        "alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india",
-        "juliet", "kilo", "lima", "mike", "november", "oscar", "papa", "quebec", "romeo",
-        "sierra", "tango", "uniform", "victor", "whiskey", "xray", "yankee", "zulu", "one",
-        "two", "three", "four", "five", "six", "seven",
+        "alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliet", "kilo", "lima", "mike", "november",
+        "oscar", "papa", "quebec", "romeo", "sierra", "tango", "uniform", "victor", "whiskey", "xray", "yankee", "zulu", "one", "two",
+        "three", "four", "five", "six", "seven",
     ];
     let long_name = words.join(" ");
     let lib = mem_with(vec![song("1", &long_name, "Band", "Album"), song("2", "Other", "B", "C")]);
@@ -238,12 +228,8 @@ fn full_song() -> blackwax_library::Song {
 fn every_song_field_round_trips() {
     let _g = serial();
     let full = full_song();
-    let bare = blackwax_library::Song {
-        name: "Bare".into(),
-        artist: String::new(),
-        album: String::new(),
-        ..blackwax_library::Song::default()
-    };
+    let bare =
+        blackwax_library::Song { name: "Bare".into(), artist: String::new(), album: String::new(), ..blackwax_library::Song::default() };
     let mut pl = playlist("1", "Mixed");
     pl.catalog_id = Some("pl.123".into());
     pl.description = Some("desc".into());
@@ -337,18 +323,12 @@ fn albums_sort_by_artist_year_name_and_list_their_songs_in_disc_track_order() {
     };
 
     let listed: Vec<String> = lib.albums(0, 100).unwrap().into_iter().map(|a| a.name).collect();
-    assert_eq!(
-        listed,
-        ["Greatest Hits", "Devotion", "Teen Dream", "Zebra", "Undated", "Greatest Hits", "Abbey Road"]
-    );
+    assert_eq!(listed, ["Greatest Hits", "Devotion", "Teen Dream", "Zebra", "Undated", "Greatest Hits", "Abbey Road"]);
     assert_eq!(lib.albums(0, 100).unwrap()[0].artist, "ABBA");
     let page: Vec<String> = lib.albums(2, 2).unwrap().into_iter().map(|a| a.name).collect();
     assert_eq!(page, ["Teen Dream", "Zebra"]);
 
-    assert_eq!(
-        names(&lib.album_songs(&albums[0]).unwrap()),
-        ["Zebra d1t1", "Zebra d1t2", "Zebra d2t1", "Zebra d2t2"]
-    );
+    assert_eq!(names(&lib.album_songs(&albums[0]).unwrap()), ["Zebra d1t1", "Zebra d1t2", "Zebra d2t1", "Zebra d2t2"]);
     assert_eq!(names(&lib.album_songs(&albums[4]).unwrap()), ["Come Together"]);
     assert_eq!(names(&lib.album_songs(&albums[5]).unwrap()), ["Bohemian Rhapsody"]);
     assert_eq!(names(&lib.album_songs(&albums[6]).unwrap()), ["Waterloo"]);
@@ -399,11 +379,7 @@ fn shared_album_titles_never_borrow_another_albums_songs() {
         source.songs[0].year = year;
         sync(&mut lib, &source);
         assert_eq!(names(&lib.album_songs(&va).unwrap()), ["Waterloo"], "year {year:?}");
-        assert_eq!(
-            names(&lib.album_songs(&queen).unwrap()),
-            ["Bohemian Rhapsody", "Under Pressure"],
-            "year {year:?}"
-        );
+        assert_eq!(names(&lib.album_songs(&queen).unwrap()), ["Bohemian Rhapsody", "Under Pressure"], "year {year:?}");
     }
     // A catalogue "Greatest Hits" by Queen resolves to the library one.
     let mut catalog_queen = queen.clone();
@@ -478,19 +454,12 @@ fn playlists_keep_order_and_duplicates() {
     let source = FakeSource {
         songs: s.clone(),
         playlists: vec![playlist("1", "Repeats"), shared, playlist("3", "Empty")],
-        tracks: vec![
-            vec![s[2].clone(), s[0].clone(), s[2].clone(), s[3].clone(), s[2].clone()],
-            vec![s[1].clone()],
-            vec![],
-        ],
+        tracks: vec![vec![s[2].clone(), s[0].clone(), s[2].clone(), s[3].clone(), s[2].clone()], vec![s[1].clone()], vec![]],
         ..FakeSource::default()
     };
     let mut lib = Library::open_in_memory().unwrap();
     sync(&mut lib, &source);
-    assert_eq!(
-        names(&lib.playlist_songs("p.1").unwrap()),
-        ["Song 2", "Song 0", "Song 2", "Song 3", "Song 2"]
-    );
+    assert_eq!(names(&lib.playlist_songs("p.1").unwrap()), ["Song 2", "Song 0", "Song 2", "Song 3", "Song 2"]);
     assert_eq!(names(&lib.playlist_songs("pl.shared").unwrap()), ["Song 1"]);
     assert!(lib.playlist_songs("p.3").unwrap().is_empty());
     assert!(lib.playlist_songs("p.unknown").unwrap().is_empty());
@@ -578,10 +547,8 @@ fn readers_see_the_previous_library_until_the_commit() {
     let reader = Library::open(db.path()).unwrap();
     assert_eq!(names(&reader.search("before", 10).unwrap()), ["Before"]);
 
-    let next = FakeSource {
-        songs: (0..20_000).map(|i| song(&i.to_string(), &format!("After {i}"), "A", "B")).collect(),
-        ..FakeSource::default()
-    };
+    let next =
+        FakeSource { songs: (0..20_000).map(|i| song(&i.to_string(), &format!("After {i}"), "A", "B")).collect(), ..FakeSource::default() };
     let mut checked_while_saving = 0;
     let mut opened_while_saving = false;
     writer
@@ -626,7 +593,7 @@ fn progress_reports_every_stage_in_order() {
     stages.dedup();
     assert_eq!(stages, ["songs", "albums", "playlists", "playlist tracks", "saving", "done"]);
     assert!(seen.iter().any(|p| p.stage == "songs" && p.done == 100 && p.total == Some(250)));
-    let saving_done = seen.iter().filter(|p| p.stage == "saving").last().unwrap();
+    let saving_done = seen.iter().rfind(|p| p.stage == "saving").unwrap();
     assert_eq!(saving_done.done, saving_done.total.unwrap());
 }
 
@@ -639,10 +606,7 @@ fn last_synced_is_iso8601_utc() {
     let when = lib.last_synced().unwrap().expect("set after a sync");
     let b = when.as_bytes();
     assert_eq!(b.len(), 20, "{when}");
-    assert!(
-        b[4] == b'-' && b[7] == b'-' && b[10] == b'T' && b[13] == b':' && b[16] == b':' && b[19] == b'Z',
-        "{when}"
-    );
+    assert!(b[4] == b'-' && b[7] == b'-' && b[10] == b'T' && b[13] == b':' && b[16] == b':' && b[19] == b'Z', "{when}");
     assert!(when.as_str() >= "2026-01-01T00:00:00Z", "{when}");
 }
 
@@ -668,9 +632,7 @@ fn schema_version_change_rebuilds_and_reopen_keeps_data() {
     assert_eq!(lib.last_synced().unwrap(), None);
     assert!(lib.search("persisted", 10).unwrap().is_empty());
     let conn = rusqlite::Connection::open(db.path()).unwrap();
-    let leftover: i64 = conn
-        .query_row("SELECT count(*) FROM sqlite_schema WHERE name = 'leftover'", [], |r| r.get(0))
-        .unwrap();
+    let leftover: i64 = conn.query_row("SELECT count(*) FROM sqlite_schema WHERE name = 'leftover'", [], |r| r.get(0)).unwrap();
     assert_eq!(leftover, 0);
 }
 
@@ -749,7 +711,6 @@ fn sync_truncates_the_wal_while_another_connection_keeps_reading() {
     assert!(wal < 1 << 20, "WAL is {wal} bytes after a sync with a busy reader");
 }
 
-
 /// The rare worst case for open(): the process died after a full-library sync committed but
 /// before its WAL was checkpointed (here a reader held its snapshot across the whole sync), so
 /// the next open replays the whole WAL. Not the 30 ms clean-open budget: this is recovery.
@@ -769,11 +730,7 @@ fn open_after_an_unclean_exit_replays_a_full_wal_within_budget() {
     // Copy the files as a crash would leave them (both connections still open).
     std::fs::create_dir_all(crashed.path().parent().unwrap()).unwrap();
     std::fs::write(crashed.path(), std::fs::read(db.path()).unwrap()).unwrap();
-    std::fs::write(
-        crashed.path().with_extension("db-wal"),
-        std::fs::read(db.path().with_extension("db-wal")).unwrap(),
-    )
-    .unwrap();
+    std::fs::write(crashed.path().with_extension("db-wal"), std::fs::read(db.path().with_extension("db-wal")).unwrap()).unwrap();
     pinned.execute_batch("COMMIT").unwrap();
     drop((pinned, writer));
 
@@ -923,10 +880,8 @@ fn big_library_meets_every_budget() {
     let album_songs_time = t.elapsed() / sample.len() as u32;
     let album_tracks: usize = by_id.iter().map(Vec::len).sum();
     // The same albums seen from the catalogue (no ids): found by title and artist.
-    let catalog: Vec<blackwax_library::Album> = sample
-        .iter()
-        .map(|a| blackwax_library::Album { library_id: None, catalog_id: None, ..(*a).clone() })
-        .collect();
+    let catalog: Vec<blackwax_library::Album> =
+        sample.iter().map(|a| blackwax_library::Album { library_id: None, catalog_id: None, ..(*a).clone() }).collect();
     let t = Instant::now();
     let by_key: Vec<Vec<blackwax_library::Song>> = catalog.iter().map(|a| lib.album_songs(a).unwrap()).collect();
     let catalog_time = t.elapsed() / sample.len() as u32;
@@ -1025,8 +980,7 @@ fn big_library_meets_every_budget() {
     // and so do a sample of the adversarial queries (the ranked walk's early stop).
     let reference = Reference::new(&source.songs);
     let check = |q: &str, limit: usize, hits: &[blackwax_library::Song]| {
-        let want: Vec<&Option<String>> =
-            reference.search(q, limit).into_iter().map(|i| &source.songs[i].library_id).collect();
+        let want: Vec<&Option<String>> = reference.search(q, limit).into_iter().map(|i| &source.songs[i].library_id).collect();
         let got: Vec<&Option<String>> = hits.iter().map(|s| &s.library_id).collect();
         assert_eq!(got, want, "query {q:?} at limit {limit}");
     };
@@ -1066,15 +1020,7 @@ impl Percentiles {
         let at = |pct: usize| sorted[(sorted.len() * pct).div_ceil(100) - 1];
         let max = *sorted.last().unwrap();
         let slowest = queries[times.iter().position(|&d| d == max).unwrap()].clone();
-        Percentiles {
-            label: label.to_string(),
-            count: times.len(),
-            p50: at(50),
-            p95: at(95),
-            p99: at(99),
-            max,
-            slowest,
-        }
+        Percentiles { label: label.to_string(), count: times.len(), p50: at(50), p95: at(95), p99: at(99), max, slowest }
     }
 }
 

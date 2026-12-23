@@ -157,7 +157,13 @@ fn one_answer_carries_every_kind_and_the_top_results() {
 
 #[test]
 fn odd_search_answers_are_empty_or_an_error_never_a_panic() {
-    for body in [r#"{}"#, r#"{"results":{}}"#, r#"{"results":null}"#, r#"{"results":{"songs":{"data":null},"topResults":{"data":[1,"x",null]}}}"#, "[]"] {
+    for body in [
+        r#"{}"#,
+        r#"{"results":{}}"#,
+        r#"{"results":null}"#,
+        r#"{"results":{"songs":{"data":null},"topResults":{"data":[1,"x",null]}}}"#,
+        "[]",
+    ] {
         let a = search_answer(body).unwrap();
         assert!(a.is_empty(), "{body}");
     }
@@ -208,7 +214,10 @@ fn browse_categories_come_in_apples_order_with_the_charts_and_without_repeats() 
     );
     assert_eq!(cats[1].artwork.as_deref(), Some("https://example.invalid/pop.jpg"));
     let keys: Vec<String> = cats.iter().map(category_key).collect();
-    assert_eq!(keys, ["room:multiroom.8000000101", "room:curator.8000000002", "charts", "room:room.8000000105", "genre:21", "room:curator.8000000109"]);
+    assert_eq!(
+        keys,
+        ["room:multiroom.8000000101", "room:curator.8000000002", "charts", "room:room.8000000105", "genre:21", "room:curator.8000000109"]
+    );
 
     // No link to the charts: they come first anyway; nothing at all: the charts alone.
     let (title, cats) = landing_categories(r#"{"data":[{"relationships":{"contents":{"data":[{"id":"1","type":"apple-curators","attributes":{"name":"X","kind":"Genre"}}]}}}]}"#).unwrap();
@@ -225,7 +234,10 @@ fn genres_leave_out_the_whole_store_and_open_their_own_pages() {
     assert!(g.iter().all(|c| c.kind == CategoryKind::Genre));
     assert_eq!(category_key(&g[1]), "genre:14");
     // A list with no parents at all keeps every genre; odd items are skipped.
-    let flat = genre_categories(r#"{"data":[{"id":"5","type":"genres","attributes":{"name":"Classical"}},{"id":"../x","attributes":{"name":"Bad"}},{"id":"6"}]}"#).unwrap();
+    let flat = genre_categories(
+        r#"{"data":[{"id":"5","type":"genres","attributes":{"name":"Classical"}},{"id":"../x","attributes":{"name":"Bad"}},{"id":"6"}]}"#,
+    )
+    .unwrap();
     assert_eq!(flat.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["5"]);
     let page = browse_page(landing_categories(LANDING).unwrap(), g);
     assert_eq!(page.shelves.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), ["Browse Categories", GENRES]);
@@ -237,7 +249,10 @@ fn genres_leave_out_the_whole_store_and_open_their_own_pages() {
 fn rooms_and_genre_pages_read_as_shelves_under_their_titles() {
     let room = editorial_page(ROOM).unwrap();
     assert_eq!(room.title, "Made Up Room");
-    assert_eq!(room.shelves.iter().map(|s| (s.title.as_str(), tags(&s.items))).collect::<Vec<_>>(), [("Made Up Room", vec!["playlist:pl.synth0105".to_string()])]);
+    assert_eq!(
+        room.shelves.iter().map(|s| (s.title.as_str(), tags(&s.items))).collect::<Vec<_>>(),
+        [("Made Up Room", vec!["playlist:pl.synth0105".to_string()])]
+    );
     let multi = editorial_page(MULTIROOM).unwrap();
     assert_eq!(multi.shelves.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), ["Party"]);
     let grouping = editorial_page(GENRE_ROOM).unwrap();
@@ -246,7 +261,10 @@ fn rooms_and_genre_pages_read_as_shelves_under_their_titles() {
     let charts = shelves::charts(GENRE_CHARTS).unwrap();
     let page = genre_page(Some(charts.clone()), Some(grouping));
     assert_eq!(page.title, "Made Up Pop Room");
-    assert_eq!(page.shelves.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), ["Top Songs", "Top Albums", "Featured This Week", "New Releases"]);
+    assert_eq!(
+        page.shelves.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(),
+        ["Top Songs", "Top Albums", "Featured This Week", "New Releases"]
+    );
     let alone = genre_page(Some(charts), None);
     assert_eq!(alone.title, "", "named after the category it was opened from");
     assert_eq!(alone.shelves.len(), 2);
@@ -383,7 +401,10 @@ fn a_genre_page_is_its_charts_and_its_room_and_shows_whatever_loaded() {
     assert_eq!(page.shelves.len(), 4);
     assert_eq!(
         logged(&log),
-        ["GET /v1/catalog/us/charts?genre=14&types=songs,albums,playlists&limit=50", "GET /v1/editorial/us/groupings?platform=web&genre=14"]
+        [
+            "GET /v1/catalog/us/charts?genre=14&types=songs,albums,playlists&limit=50",
+            "GET /v1/editorial/us/groupings?platform=web&genre=14"
+        ]
     );
     let (c, _) = client(route(ok(GENRE_CHARTS), (404, String::new())));
     assert_eq!(c.genre_page("14").unwrap().shelves.len(), 2, "no room: the charts");

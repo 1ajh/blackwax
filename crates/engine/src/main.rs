@@ -53,8 +53,12 @@ fn main() -> Result<()> {
         idle("before factory");
         let t = Instant::now();
         let f = blackwax_media::win::playready::factory(&ks);
-        println!("{ks:<46} factory {} in {} ms; AAC supported: {}", if f.is_ok() { "ok" } else { "FAILED" },
-            t.elapsed().as_millis(), blackwax_media::win::playready::type_supported(&ks, "audio/mp4; codecs=\"mp4a.40.2\""));
+        println!(
+            "{ks:<46} factory {} in {} ms; AAC supported: {}",
+            if f.is_ok() { "ok" } else { "FAILED" },
+            t.elapsed().as_millis(),
+            blackwax_media::win::playready::type_supported(&ks, "audio/mp4; codecs=\"mp4a.40.2\"")
+        );
         if let Err(e) = &f {
             println!("  error: {e}");
             return Ok(());
@@ -83,8 +87,18 @@ fn main() -> Result<()> {
             let (tx, _rx) = std::sync::mpsc::channel();
             let session = blackwax_media::win::playready::session(&drm.cdm, tx)?; // no request, no license
             let p = player::Prepared {
-                catalog_id: id.clone(), playlist: pl, license: drm::License { session }, init: all, start_segment: 0, first,
-                prepared_at: Instant::now(), lookup_ms: 0, license_ms: 0, bytes_ms: 0, live: None, rebase: false,
+                catalog_id: id.clone(),
+                playlist: pl,
+                license: drm::License { session },
+                init: all,
+                start_segment: 0,
+                first,
+                prepared_at: Instant::now(),
+                lookup_ms: 0,
+                license_ms: 0,
+                bytes_ms: 0,
+                live: None,
+                rebase: false,
             };
             let w0 = Instant::now();
             let mut w = player::Track::start(Some(&client), &drm, p, 0.0, 0.0, true, None)?;

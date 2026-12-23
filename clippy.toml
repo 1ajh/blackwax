@@ -1,0 +1,4 @@
+# The imported playback and library code passes a few long argument lists and test tuples.
+too-many-arguments-threshold = 8
+type-complexity-threshold = 700
+enum-variant-size-threshold = 1000

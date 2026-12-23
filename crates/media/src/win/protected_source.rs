@@ -63,21 +63,15 @@ fn mf_sample(s: &Sample, default_key_id: Option<[u8; 16]>) -> Result<IMFSample> 
                     )
                 });
             }
-            let scheme = if e.cbc {
-                MF_SAMPLE_ENCRYPTION_PROTECTION_SCHEME_AES_CBC
-            } else {
-                MF_SAMPLE_ENCRYPTION_PROTECTION_SCHEME_AES_CTR
-            };
+            let scheme =
+                if e.cbc { MF_SAMPLE_ENCRYPTION_PROTECTION_SCHEME_AES_CBC } else { MF_SAMPLE_ENCRYPTION_PROTECTION_SCHEME_AES_CTR };
             // A pattern without clear blocks is whole-block CBC, which needs no attributes
             // (setting crypt without skip is an error).
             if e.cbc && e.crypt_skip.1 > 0 {
                 sample.SetUINT32(&MFSampleExtension_Encryption_CryptByteBlock, e.crypt_skip.0)?;
                 sample.SetUINT32(&MFSampleExtension_Encryption_SkipByteBlock, e.crypt_skip.1)?;
             }
-            sample.SetUINT32(
-                &MFSampleExtension_Encryption_ProtectionScheme,
-                scheme.0 as u32,
-            )?;
+            sample.SetUINT32(&MFSampleExtension_Encryption_ProtectionScheme, scheme.0 as u32)?;
             let kid = match default_key_id {
                 Some(d) if e.key_id == [0; 16] => d,
                 _ => e.key_id,
@@ -86,11 +80,7 @@ fn mf_sample(s: &Sample, default_key_id: Option<[u8; 16]>) -> Result<IMFSample> 
             // A 16-byte counter (cenc) whose low half is zero goes as 8 bytes, which hardware that
             // cannot take 16-byte counters needs. A CBC IV (cbcs) is always the whole 16 bytes:
             // cut short, every sample's first block decrypts to garbage.
-            let iv = if !e.cbc && e.iv.len() == 16 && e.iv[8..].iter().all(|b| *b == 0) {
-                &e.iv[..8]
-            } else {
-                &e.iv[..]
-            };
+            let iv = if !e.cbc && e.iv.len() == 16 && e.iv[8..].iter().all(|b| *b == 0) { &e.iv[..8] } else { &e.iv[..] };
             sample.SetBlob(&MFSampleExtension_Encryption_SampleID, iv)?;
             if !e.subsamples.is_empty() {
                 let mut map = Vec::with_capacity(e.subsamples.len() * 8);
@@ -189,14 +179,7 @@ impl Presentation {
         if all && !*ended {
             *ended = true;
             // SAFETY: queueing an event on a live queue.
-            let _ = unsafe {
-                self.queue.QueueEventParamVar(
-                    MEEndOfPresentation.0 as u32,
-                    &GUID::zeroed(),
-                    S_OK,
-                    std::ptr::null(),
-                )
-            };
+            let _ = unsafe { self.queue.QueueEventParamVar(MEEndOfPresentation.0 as u32, &GUID::zeroed(), S_OK, std::ptr::null()) };
         }
     }
 }
@@ -221,34 +204,16 @@ impl Shared {
                             if let Some(t) = &token {
                                 let _ = sample.SetUnknown(&MFSampleExtension_Token, t);
                             }
-                            let _ = self.queue.QueueEventParamUnk(
-                                MEMediaSample.0 as u32,
-                                &GUID::zeroed(),
-                                S_OK,
-                                &sample,
-                            );
+                            let _ = self.queue.QueueEventParamUnk(MEMediaSample.0 as u32, &GUID::zeroed(), S_OK, &sample);
                         }
                     }
                     Err(e) => super::playready::trace_error("sample", &e),
                 }
             }
-            if !st.holding
-                && !st.paused
-                && st.ended
-                && st.samples.is_empty()
-                && !st.tokens.is_empty()
-                && !st.eos_sent
-            {
+            if !st.holding && !st.paused && st.ended && st.samples.is_empty() && !st.tokens.is_empty() && !st.eos_sent {
                 st.eos_sent = true;
                 // SAFETY: queueing an event on a live queue.
-                let _ = unsafe {
-                    self.queue.QueueEventParamVar(
-                        MEEndOfStream.0 as u32,
-                        &GUID::zeroed(),
-                        S_OK,
-                        std::ptr::null(),
-                    )
-                };
+                let _ = unsafe { self.queue.QueueEventParamVar(MEEndOfStream.0 as u32, &GUID::zeroed(), S_OK, std::ptr::null()) };
                 end = true;
             }
         }
@@ -261,18 +226,11 @@ impl Shared {
 macro_rules! event_generator {
     ($impl:ident) => {
         impl IMFMediaEventGenerator_Impl for $impl {
-            fn GetEvent(
-                &self,
-                flags: MEDIA_EVENT_GENERATOR_GET_EVENT_FLAGS,
-            ) -> Result<IMFMediaEvent> {
+            fn GetEvent(&self, flags: MEDIA_EVENT_GENERATOR_GET_EVENT_FLAGS) -> Result<IMFMediaEvent> {
                 // SAFETY: delegating to the live event queue.
                 unsafe { self.queue.GetEvent(flags.0) }
             }
-            fn BeginGetEvent(
-                &self,
-                callback: Ref<IMFAsyncCallback>,
-                state: Ref<IUnknown>,
-            ) -> Result<()> {
+            fn BeginGetEvent(&self, callback: Ref<IMFAsyncCallback>, state: Ref<IUnknown>) -> Result<()> {
                 // SAFETY: delegating to the live event queue.
                 unsafe { self.queue.BeginGetEvent(callback.as_ref(), state.as_ref()) }
             }
@@ -280,13 +238,7 @@ macro_rules! event_generator {
                 // SAFETY: delegating to the live event queue.
                 unsafe { self.queue.EndGetEvent(result.as_ref()) }
             }
-            fn QueueEvent(
-                &self,
-                met: u32,
-                ext: *const GUID,
-                status: HRESULT,
-                value: *const PROPVARIANT,
-            ) -> Result<()> {
+            fn QueueEvent(&self, met: u32, ext: *const GUID, status: HRESULT, value: *const PROPVARIANT) -> Result<()> {
                 // SAFETY: delegating to the live event queue with the caller's pointers.
                 unsafe { self.queue.QueueEventParamVar(met, ext, status, value) }
             }
@@ -298,12 +250,7 @@ event_generator!(Stream_Impl);
 
 impl IMFMediaStream_Impl for Stream_Impl {
     fn GetMediaSource(&self) -> Result<IMFMediaSource> {
-        self.source
-            .0
-            .lock()
-            .unwrap()
-            .clone()
-            .ok_or_else(|| MF_E_SHUTDOWN.into())
+        self.source.0.lock().unwrap().clone().ok_or_else(|| MF_E_SHUTDOWN.into())
     }
 
     fn GetStreamDescriptor(&self) -> Result<IMFStreamDescriptor> {
@@ -311,12 +258,7 @@ impl IMFMediaStream_Impl for Stream_Impl {
     }
 
     fn RequestSample(&self, token: Ref<IUnknown>) -> Result<()> {
-        self.shared
-            .state
-            .lock()
-            .unwrap()
-            .tokens
-            .push_back(token.cloned());
+        self.shared.state.lock().unwrap().tokens.push_back(token.cloned());
         self.shared.pump();
         Ok(())
     }
@@ -336,12 +278,7 @@ pub struct Trust {
 
 impl Trust {
     pub fn new(cdm: IMFContentDecryptionModule) -> Trust {
-        Trust {
-            cdm,
-            input: Mutex::new(None),
-            authorities: Mutex::new(Default::default()),
-            init_data: Vec::new(),
-        }
+        Trust { cdm, input: Mutex::new(None), authorities: Mutex::new(Default::default()), init_data: Vec::new() }
     }
 }
 
@@ -378,12 +315,7 @@ impl IMFMediaSource_Impl for Source_Impl {
         unsafe { self.descriptor.Clone() }
     }
 
-    fn Start(
-        &self,
-        descriptor: Ref<IMFPresentationDescriptor>,
-        _format: *const GUID,
-        position: *const PROPVARIANT,
-    ) -> Result<()> {
+    fn Start(&self, descriptor: Ref<IMFPresentationDescriptor>, _format: *const GUID, position: *const PROPVARIANT) -> Result<()> {
         let pd = descriptor.ok()?;
         // IMFMediaSource::Start: a start of a started or paused source at a new position is a
         // seek (`MESourceSeeked`, `MEStreamSeeked`); a stream announced before is updated.
@@ -402,8 +334,7 @@ impl IMFMediaSource_Impl for Source_Impl {
             let at = (!empty)
                 .then(|| unsafe {
                     let v = &(*position).Anonymous.Anonymous;
-                    (v.vt == windows::Win32::System::Variant::VT_I8)
-                        .then(|| v.Anonymous.hVal as f64 / 1e7)
+                    (v.vt == windows::Win32::System::Variant::VT_I8).then(|| v.Anonymous.hVal as f64 / 1e7)
                 })
                 .flatten();
             eprintln!("[cdm] source start at {at:?} (seek: {seeked})");
@@ -426,29 +357,15 @@ impl IMFMediaSource_Impl for Source_Impl {
                     was
                 };
                 if selected {
-                    let kind = if announced {
-                        MEUpdatedStream
-                    } else {
-                        MENewStream
-                    };
-                    self.queue
-                        .QueueEventParamUnk(kind.0 as u32, &GUID::zeroed(), S_OK, stream)?;
-                    let kind = if seeked {
-                        MEStreamSeeked
-                    } else {
-                        MEStreamStarted
-                    };
+                    let kind = if announced { MEUpdatedStream } else { MENewStream };
+                    self.queue.QueueEventParamUnk(kind.0 as u32, &GUID::zeroed(), S_OK, stream)?;
+                    let kind = if seeked { MEStreamSeeked } else { MEStreamStarted };
                     stream.QueueEvent(kind.0 as u32, &GUID::zeroed(), S_OK, position)?;
                 }
             }
             *self.presentation.ended.lock().unwrap() = false;
-            let kind = if seeked {
-                MESourceSeeked
-            } else {
-                MESourceStarted
-            };
-            self.queue
-                .QueueEventParamVar(kind.0 as u32, &GUID::zeroed(), S_OK, position)?;
+            let kind = if seeked { MESourceSeeked } else { MESourceStarted };
+            self.queue.QueueEventParamVar(kind.0 as u32, &GUID::zeroed(), S_OK, position)?;
         }
         drop(running);
         // (the samples held since a flush, now for the new position)
@@ -464,20 +381,10 @@ impl IMFMediaSource_Impl for Source_Impl {
         unsafe {
             for (i, stream) in self.streams.iter().enumerate() {
                 if self.states[i].lock().unwrap().selected {
-                    stream.QueueEvent(
-                        MEStreamStopped.0 as u32,
-                        &GUID::zeroed(),
-                        S_OK,
-                        std::ptr::null(),
-                    )?;
+                    stream.QueueEvent(MEStreamStopped.0 as u32, &GUID::zeroed(), S_OK, std::ptr::null())?;
                 }
             }
-            self.queue.QueueEventParamVar(
-                MESourceStopped.0 as u32,
-                &GUID::zeroed(),
-                S_OK,
-                std::ptr::null(),
-            )
+            self.queue.QueueEventParamVar(MESourceStopped.0 as u32, &GUID::zeroed(), S_OK, std::ptr::null())
         }
     }
 
@@ -491,20 +398,10 @@ impl IMFMediaSource_Impl for Source_Impl {
                     st.selected
                 };
                 if selected {
-                    stream.QueueEvent(
-                        MEStreamPaused.0 as u32,
-                        &GUID::zeroed(),
-                        S_OK,
-                        std::ptr::null(),
-                    )?;
+                    stream.QueueEvent(MEStreamPaused.0 as u32, &GUID::zeroed(), S_OK, std::ptr::null())?;
                 }
             }
-            self.queue.QueueEventParamVar(
-                MESourcePaused.0 as u32,
-                &GUID::zeroed(),
-                S_OK,
-                std::ptr::null(),
-            )
+            self.queue.QueueEventParamVar(MESourcePaused.0 as u32, &GUID::zeroed(), S_OK, std::ptr::null())
         }
     }
 
@@ -521,12 +418,7 @@ impl IMFMediaSource_Impl for Source_Impl {
 }
 
 impl IMFGetService_Impl for Source_Impl {
-    fn GetService(
-        &self,
-        _service: *const GUID,
-        _riid: *const GUID,
-        _object: *mut *mut core::ffi::c_void,
-    ) -> Result<()> {
+    fn GetService(&self, _service: *const GUID, _riid: *const GUID, _object: *mut *mut core::ffi::c_void) -> Result<()> {
         Err(MF_E_UNSUPPORTED_SERVICE.into())
     }
 }
@@ -551,11 +443,7 @@ impl IMFTrustedInput_Impl for Source_Impl {
         }
         // SAFETY: a plain call on the live trusted input.
         let ita = unsafe { input.as_ref().unwrap().GetInputTrustAuthority(stream, riid) }?;
-        self.trust
-            .authorities
-            .lock()
-            .unwrap()
-            .insert(stream, ita.clone());
+        self.trust.authorities.lock().unwrap().insert(stream, ita.clone());
         Ok(ita)
     }
 }
@@ -572,10 +460,7 @@ pub fn media_type(track: &crate::fmp4::Track) -> Option<Result<IMFMediaType>> {
             Codec::Avc { parameter_sets, .. } => {
                 t.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
                 t.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_H264)?;
-                t.SetUINT64(
-                    &MF_MT_FRAME_SIZE,
-                    ((track.width as u64) << 32) | track.height as u64,
-                )?;
+                t.SetUINT64(&MF_MT_FRAME_SIZE, ((track.width as u64) << 32) | track.height as u64)?;
                 t.SetUINT64(&MF_MT_PIXEL_ASPECT_RATIO, (1 << 32) | 1)?;
                 if !parameter_sets.is_empty() {
                     t.SetBlob(&MF_MT_MPEG_SEQUENCE_HEADER, parameter_sets)?;
@@ -616,11 +501,7 @@ pub fn aac_media_type(config: &[u8], rate: u32, channels: u16) -> Result<IMFMedi
     // the configuration.
     unsafe {
         let t = MFCreateMediaType()?;
-        MFInitMediaTypeFromWaveFormatEx(
-            &t,
-            w.as_ptr() as *const windows::Win32::Media::Audio::WAVEFORMATEX,
-            w.len() as u32,
-        )?;
+        MFInitMediaTypeFromWaveFormatEx(&t, w.as_ptr() as *const windows::Win32::Media::Audio::WAVEFORMATEX, w.len() as u32)?;
         Ok(t)
     }
 }
@@ -643,12 +524,7 @@ pub struct Feed {
 impl Feed {
     /// Queues a sample for stream `i`.
     pub fn push(&self, i: usize, sample: Sample) {
-        self.streams[i]
-            .state
-            .lock()
-            .unwrap()
-            .samples
-            .push_back(sample);
+        self.streams[i].state.lock().unwrap().samples.push_back(sample);
         self.streams[i].pump();
     }
 
@@ -710,8 +586,7 @@ pub fn create(specs: Vec<StreamSpec>, trust: Arc<Trust>) -> Result<(IMFMediaSour
         let mut descriptors = Vec::new();
         for (i, spec) in specs.iter().enumerate() {
             let sd = MFCreateStreamDescriptor(i as u32, &[Some(spec.media_type.clone())])?;
-            sd.GetMediaTypeHandler()?
-                .SetCurrentMediaType(&spec.media_type)?;
+            sd.GetMediaTypeHandler()?.SetCurrentMediaType(&spec.media_type)?;
             if spec.protected {
                 sd.SetUINT32(&MF_SD_PROTECTED, 1)?;
             }
@@ -721,11 +596,7 @@ pub fn create(specs: Vec<StreamSpec>, trust: Arc<Trust>) -> Result<(IMFMediaSour
         for i in 0..descriptors.len() {
             pd.SelectStream(i as u32)?;
         }
-        let presentation = Arc::new(Presentation {
-            queue: queue.clone(),
-            states: Mutex::new(Vec::new()),
-            ended: Mutex::new(false),
-        });
+        let presentation = Arc::new(Presentation { queue: queue.clone(), states: Mutex::new(Vec::new()), ended: Mutex::new(false) });
         let source_ref = Arc::new(SourceSlot(Mutex::new(None)));
         let mut streams = Vec::new();
         let mut states = Vec::new();
@@ -751,13 +622,8 @@ pub fn create(specs: Vec<StreamSpec>, trust: Arc<Trust>) -> Result<(IMFMediaSour
                 presentation: presentation.clone(),
                 default_key_id: spec.default_key_id,
             });
-            let stream: IMFMediaStream = Stream {
-                queue: shared.queue.clone(),
-                descriptor: sd,
-                source: source_ref.clone(),
-                shared: shared.clone(),
-            }
-            .into();
+            let stream: IMFMediaStream =
+                Stream { queue: shared.queue.clone(), descriptor: sd, source: source_ref.clone(), shared: shared.clone() }.into();
             shareds.push(shared);
             streams.push(stream);
             states.push(state);
@@ -807,12 +673,7 @@ impl IMFMediaEngineExtension_Impl for Extension_Impl {
         if kind != MF_OBJECT_MEDIASOURCE || *url != URL {
             return Err(MF_E_UNSUPPORTED_SCHEME.into());
         }
-        let source = self
-            .source
-            .lock()
-            .unwrap()
-            .clone()
-            .ok_or_else(|| windows::core::Error::from(MF_E_SHUTDOWN))?;
+        let source = self.source.lock().unwrap().clone().ok_or_else(|| windows::core::Error::from(MF_E_SHUTDOWN))?;
         // SAFETY: an async result carrying our source, invoked on Media Foundation's queue.
         unsafe {
             let result = MFCreateAsyncResult(&source, callback.as_ref(), state.as_ref())?;
@@ -832,10 +693,7 @@ impl IMFMediaEngineExtension_Impl for Extension_Impl {
 
 /// The engine extension for one source.
 pub fn extension(source: IMFMediaSource) -> IMFMediaEngineExtension {
-    Extension {
-        source: Mutex::new(Some(source)),
-    }
-    .into()
+    Extension { source: Mutex::new(Some(source)) }.into()
 }
 
 #[cfg(test)]
@@ -875,13 +733,7 @@ mod tests {
                     ended: Mutex::new(false),
                 }),
             };
-            let next = || {
-                shared
-                    .queue
-                    .GetEvent(MF_EVENT_FLAG_NO_WAIT.0)
-                    .ok()
-                    .map(|e| e.GetType().unwrap())
-            };
+            let next = || shared.queue.GetEvent(MF_EVENT_FLAG_NO_WAIT.0).ok().map(|e| e.GetType().unwrap());
             shared.state.lock().unwrap().tokens.push_back(None);
             shared.state.lock().unwrap().samples.push_back(Sample {
                 data: vec![1, 2, 3],
@@ -912,9 +764,6 @@ mod tests {
         assert_eq!(g.data4, [8, 9, 10, 11, 12, 13, 14, 15]);
         // SAFETY: a GUID is 16 plain bytes.
         let memory: [u8; 16] = unsafe { std::mem::transmute(g) };
-        assert_eq!(
-            memory,
-            [3, 2, 1, 0, 5, 4, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15]
-        );
+        assert_eq!(memory, [3, 2, 1, 0, 5, 4, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15]);
     }
 }

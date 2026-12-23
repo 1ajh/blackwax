@@ -14,9 +14,9 @@ use crate::drm::{Drm, License};
 use crate::fatal::{check_token, Call};
 use crate::hls::{self, MediaPlaylist};
 use crate::radio::{self, Live};
+use anyhow::{anyhow, Context, Result};
 use blackwax_media::fmp4::{Output, Sample, SampleReader};
 use blackwax_media::win::{playready, protected_source};
-use anyhow::{anyhow, Context, Result};
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
@@ -185,15 +185,45 @@ macro_rules! trace {
 
 fn event_name(e: i32) -> &'static str {
     match e {
-        1 => "LOADSTART", 2 => "PROGRESS", 3 => "SUSPEND", 4 => "ABORT", 5 => "ERROR", 6 => "EMPTIED",
-        7 => "STALLED", 8 => "PLAY", 9 => "PAUSE", 10 => "LOADEDMETADATA", 11 => "LOADEDDATA",
-        12 => "WAITING", 13 => "PLAYING", 14 => "CANPLAY", 15 => "CANPLAYTHROUGH", 16 => "SEEKING",
-        17 => "SEEKED", 18 => "TIMEUPDATE", 19 => "ENDED", 20 => "RATECHANGE", 21 => "DURATIONCHANGE",
-        22 => "VOLUMECHANGE", 1000 => "FORMATCHANGE", 1001 => "PURGEQUEUEDEVENTS", 1002 => "TIMELINE_MARKER",
-        1003 => "BALANCECHANGE", 1004 => "DOWNLOADCOMPLETE", 1005 => "BUFFERINGSTARTED", 1006 => "BUFFERINGENDED",
-        1007 => "FRAMESTEPCOMPLETED", 1008 => "NOTIFYSTABLESTATE", 1009 => "FIRSTFRAMEREADY", 1010 => "TRACKSCHANGE",
-        1011 => "OPMINFO", 1012 => "RESOURCELOST", 1013 => "DELAYLOADEVENT_CHANGED", 1014 => "STREAMRENDERINGERROR",
-        1015 => "SUPPORTEDRATES_CHANGED", 1016 => "AUDIOENDPOINTCHANGE",
+        1 => "LOADSTART",
+        2 => "PROGRESS",
+        3 => "SUSPEND",
+        4 => "ABORT",
+        5 => "ERROR",
+        6 => "EMPTIED",
+        7 => "STALLED",
+        8 => "PLAY",
+        9 => "PAUSE",
+        10 => "LOADEDMETADATA",
+        11 => "LOADEDDATA",
+        12 => "WAITING",
+        13 => "PLAYING",
+        14 => "CANPLAY",
+        15 => "CANPLAYTHROUGH",
+        16 => "SEEKING",
+        17 => "SEEKED",
+        18 => "TIMEUPDATE",
+        19 => "ENDED",
+        20 => "RATECHANGE",
+        21 => "DURATIONCHANGE",
+        22 => "VOLUMECHANGE",
+        1000 => "FORMATCHANGE",
+        1001 => "PURGEQUEUEDEVENTS",
+        1002 => "TIMELINE_MARKER",
+        1003 => "BALANCECHANGE",
+        1004 => "DOWNLOADCOMPLETE",
+        1005 => "BUFFERINGSTARTED",
+        1006 => "BUFFERINGENDED",
+        1007 => "FRAMESTEPCOMPLETED",
+        1008 => "NOTIFYSTABLESTATE",
+        1009 => "FIRSTFRAMEREADY",
+        1010 => "TRACKSCHANGE",
+        1011 => "OPMINFO",
+        1012 => "RESOURCELOST",
+        1013 => "DELAYLOADEVENT_CHANGED",
+        1014 => "STREAMRENDERINGERROR",
+        1015 => "SUPPORTEDRATES_CHANGED",
+        1016 => "AUDIOENDPOINTCHANGE",
         _ => "?",
     }
 }
@@ -228,12 +258,9 @@ unsafe impl Send for Prepared {}
 pub fn prepare(client: &Client, drm: &Drm, catalog_id: &str, position: f64) -> Result<Prepared> {
     let t0 = Instant::now();
     let assets = client.web_playback(catalog_id).map_err(|e| check_token(e, Call::WebPlayback))?;
-    let asset = ["ctrp256", "ctrp64"]
-        .iter()
-        .find_map(|f| assets.iter().find(|a| a.flavor.ends_with(f)))
-        .ok_or_else(|| {
-            anyhow!("no AES-CTR stream for {catalog_id} (flavors: {:?})", assets.iter().map(|a| &a.flavor).collect::<Vec<_>>())
-        })?;
+    let asset = ["ctrp256", "ctrp64"].iter().find_map(|f| assets.iter().find(|a| a.flavor.ends_with(f))).ok_or_else(|| {
+        anyhow!("no AES-CTR stream for {catalog_id} (flavors: {:?})", assets.iter().map(|a| &a.flavor).collect::<Vec<_>>())
+    })?;
     let playlist = hls::parse(&client.get_text(&asset.url)?, &asset.url)?;
     let lookup_ms = t0.elapsed().as_millis() as u64;
 
@@ -312,7 +339,9 @@ fn fetch_run(client: &Client, pl: &MediaPlaylist, i: usize, last: usize) -> Resu
 #[derive(Debug, PartialEq)]
 pub enum TrackEvent {
     /// Audio started; `first` on the first time only.
-    Playing { first: bool },
+    Playing {
+        first: bool,
+    },
     Paused,
     Ended,
     Waiting,
@@ -395,14 +424,8 @@ impl Track {
         let mut reader = SampleReader::new();
         let mut outs = reader.push(&p.init);
         outs.extend(reader.push(&p.first));
-        let track = reader
-            .tracks()
-            .iter()
-            .find(|t| !t.video)
-            .cloned()
-            .ok_or_else(|| anyhow!("no audio track in the init segment"))?;
-        let media_type = protected_source::media_type(&track)
-            .ok_or_else(|| anyhow!("unsupported codec {:?}", track.codec))??;
+        let track = reader.tracks().iter().find(|t| !t.video).cloned().ok_or_else(|| anyhow!("no audio track in the init segment"))?;
+        let media_type = protected_source::media_type(&track).ok_or_else(|| anyhow!("unsupported codec {:?}", track.codec))??;
         // A radio stream's first sample goes where its segment starts (live: at 0:00).
         let live = p.live.is_some();
         let position = if live { 0.0 } else { position };
@@ -434,7 +457,11 @@ impl Track {
         }
         trace!(
             "source created: {first_n} samples from the first segment ({} KB init, {} KB segment); codec {:?}, {} Hz, {} ch",
-            p.init.len() / 1024, p.first.len() / 1024, track.codec, track.sample_rate, track.channels
+            p.init.len() / 1024,
+            p.first.len() / 1024,
+            track.codec,
+            track.sample_rate,
+            track.channels
         );
 
         // Engine events go through a forwarder that also wakes the caller.
@@ -840,14 +867,16 @@ fn live_streamer(
             let init = &pl.inits[seg.init];
             let mut new_timeline = seg.discontinuity;
             if *init != live.init {
-                let Ok(bytes) = fetch_until(retry_pause, TRIES_BEFORE_STALL, |d| dl.pause(d), &stall, || radio::fetch_part(client, init)) else {
+                let Ok(bytes) = fetch_until(retry_pause, TRIES_BEFORE_STALL, |d| dl.pause(d), &stall, || radio::fetch_part(client, init))
+                else {
                     return Ok(());
                 };
                 let _ = reader.push(&bytes);
                 live.init = init.clone();
                 new_timeline = true;
             }
-            let Ok(bytes) = fetch_until(retry_pause, TRIES_BEFORE_STALL, |d| dl.pause(d), &stall, || radio::fetch_part(client, &seg.part)) else {
+            let Ok(bytes) = fetch_until(retry_pause, TRIES_BEFORE_STALL, |d| dl.pause(d), &stall, || radio::fetch_part(client, &seg.part))
+            else {
                 return Ok(());
             };
             let mut until = None;
@@ -859,7 +888,11 @@ fn live_streamer(
                             let was = base;
                             base = radio::rebase(base, s.time, fed_until, new_timeline);
                             if base != was {
-                                eprintln!("the live stream's times started afresh at segment {}: going on from {:.1} s", seg.seq, fed_until.unwrap_or(0) as f64 / 1e7);
+                                eprintln!(
+                                    "the live stream's times started afresh at segment {}: going on from {:.1} s",
+                                    seg.seq,
+                                    fed_until.unwrap_or(0) as f64 / 1e7
+                                );
                             }
                         }
                         let s = shifted(s, base);
@@ -1031,8 +1064,8 @@ pub fn load_seed(drm: &Drm) -> Option<Prepared> {
 #[cfg(test)]
 mod tests {
     use super::{
-        at_gap, fetch_until, is_no_license, plain_error, range_spans, read_ahead_rest, retry_pause, shifted, Download, Store, EPISODE_AHEAD, EPISODE_LOW,
-        RETRY_PAUSE_MAX, TRIES_BEFORE_STALL,
+        at_gap, fetch_until, is_no_license, plain_error, range_spans, read_ahead_rest, retry_pause, shifted, Download, Store,
+        EPISODE_AHEAD, EPISODE_LOW, RETRY_PAUSE_MAX, TRIES_BEFORE_STALL,
     };
     use std::cell::Cell;
     use std::sync::{Arc, Condvar, Mutex};
@@ -1040,7 +1073,16 @@ mod tests {
 
     fn download() -> Arc<Download> {
         Arc::new(Download {
-            store: Mutex::new(Store { init: Vec::new(), segs: Vec::new(), next_push: 0, stalled: None, closed: false, live_until: None, licenses: Vec::new(), nudges: 0 }),
+            store: Mutex::new(Store {
+                init: Vec::new(),
+                segs: Vec::new(),
+                next_push: 0,
+                stalled: None,
+                closed: false,
+                live_until: None,
+                licenses: Vec::new(),
+                nudges: 0,
+            }),
             closed: Condvar::new(),
         })
     }
@@ -1066,7 +1108,11 @@ mod tests {
             },
             || {
                 tries.set(tries.get() + 1);
-                if t.elapsed() < Duration::from_millis(300) { anyhow::bail!("no route to host") } else { Ok(7) }
+                if t.elapsed() < Duration::from_millis(300) {
+                    anyhow::bail!("no route to host")
+                } else {
+                    Ok(7)
+                }
             },
         );
         let took = t.elapsed();
@@ -1077,10 +1123,20 @@ mod tests {
 
         // A success before the stall notes nothing.
         let (tries, stalls) = (Cell::new(0), Cell::new(0));
-        let r = fetch_until(schedule, TRIES_BEFORE_STALL, |_| true, |_| stalls.set(stalls.get() + 1), || {
-            tries.set(tries.get() + 1);
-            if tries.get() < 2 { anyhow::bail!("blip") } else { Ok(8) }
-        });
+        let r = fetch_until(
+            schedule,
+            TRIES_BEFORE_STALL,
+            |_| true,
+            |_| stalls.set(stalls.get() + 1),
+            || {
+                tries.set(tries.get() + 1);
+                if tries.get() < 2 {
+                    anyhow::bail!("blip")
+                } else {
+                    Ok(8)
+                }
+            },
+        );
         assert_eq!((r.unwrap(), tries.get(), stalls.get()), (8, 2, 0));
     }
 
@@ -1137,10 +1193,16 @@ mod tests {
         };
         let t = Instant::now();
         let tries = Cell::new(0);
-        let r: anyhow::Result<()> = fetch_until(|_| Duration::from_secs(3600), TRIES_BEFORE_STALL, |d| dl.pause(d), |_| {}, || {
-            tries.set(tries.get() + 1);
-            anyhow::bail!("offline")
-        });
+        let r: anyhow::Result<()> = fetch_until(
+            |_| Duration::from_secs(3600),
+            TRIES_BEFORE_STALL,
+            |d| dl.pause(d),
+            |_| {},
+            || {
+                tries.set(tries.get() + 1);
+                anyhow::bail!("offline")
+            },
+        );
         closer.join().unwrap();
         assert!(r.is_err());
         assert_eq!(tries.get(), 1);
@@ -1178,7 +1240,14 @@ mod tests {
         assert_eq!(range_spans(&pl, 0, 2), [(0, 50), (50, 70), (120, 30)]);
         // A live stream's sample at 48.5 million seconds plays at 0:00.
         let base = 485_000_000_000_000i64;
-        let s = blackwax_media::fmp4::Sample { data: vec![1], time: base + 230_000, duration: 230_000, decode: base + 230_000, key: true, encryption: None };
+        let s = blackwax_media::fmp4::Sample {
+            data: vec![1],
+            time: base + 230_000,
+            duration: 230_000,
+            decode: base + 230_000,
+            key: true,
+            encryption: None,
+        };
         let moved = shifted(s.clone(), base);
         assert_eq!((moved.time, moved.decode, moved.duration), (230_000, 230_000, 230_000));
         assert_eq!(shifted(s.clone(), 0), s, "songs are not moved");
@@ -1215,7 +1284,11 @@ mod tests {
             },
             || {
                 tries.set(tries.get() + 1);
-                if clock.get() < outage { anyhow::bail!("no route to host") } else { Ok(()) }
+                if clock.get() < outage {
+                    anyhow::bail!("no route to host")
+                } else {
+                    Ok(())
+                }
             },
         );
         let took = t.elapsed();
@@ -1232,9 +1305,12 @@ mod tests {
     fn the_seed_warm_ups_expected_end_is_told_apart_from_real_failures() {
         // As the engine logs them.
         assert!(is_no_license(r#"media engine error code 3 (Err(Error { code: HRESULT(0x8004B896), message: "" }))"#));
-        assert!(!is_no_license(r#"media engine error code 4 (Err(Error { code: HRESULT(0xC00D36FA), message: "Activate failed to create mediasink." }))"#));
+        assert!(!is_no_license(
+            r#"media engine error code 4 (Err(Error { code: HRESULT(0xC00D36FA), message: "Activate failed to create mediasink." }))"#
+        ));
         assert!(!is_no_license("media engine error unknown"));
-        let no_output = r#"media engine error code 4 (Err(Error { code: HRESULT(0xC00D36FA), message: "Activate failed to create mediasink." }))"#;
+        let no_output =
+            r#"media engine error code 4 (Err(Error { code: HRESULT(0xC00D36FA), message: "Activate failed to create mediasink." }))"#;
         assert!(plain_error(no_output).is_some_and(|m| m.starts_with("No speakers or headphones")));
         assert!(plain_error("media engine error code 4 (HRESULT(0xC00D36FB))").is_some_and(|m| m.contains("Another app")));
         assert!(plain_error("render failed: HRESULT(0x88890004)").is_some_and(|m| m.contains("disconnected")));

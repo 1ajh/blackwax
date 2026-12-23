@@ -43,7 +43,9 @@ pub fn render_devices() -> Result<Vec<(String, String, bool)>> {
             let d = all.Item(i)?;
             let id = d.GetId()?.to_string()?;
             let props = d.OpenPropertyStore(STGM_READ)?;
-            let get = |k| props.GetValue(k).ok().and_then(|v| PropVariantToStringAlloc(&v).ok()).and_then(|p| p.to_string().ok()).unwrap_or_default();
+            let get = |k| {
+                props.GetValue(k).ok().and_then(|v| PropVariantToStringAlloc(&v).ok()).and_then(|p| p.to_string().ok()).unwrap_or_default()
+            };
             out.push((get(&PKEY_Device_FriendlyName), get(&PKEY_Device_DeviceDesc), id == default_id));
         }
         Ok(out)

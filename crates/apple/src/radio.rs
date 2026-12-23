@@ -29,7 +29,8 @@ use anyhow::{anyhow, bail, Context, Result};
 use serde_json::{json, Value};
 
 /// Said for a broadcaster's station (TuneIn and others): a stream of their own, not Apple's.
-pub const BROADCASTER: &str = "Broadcasters' own stations (TuneIn and others) cannot be played in Blackwax: they are not Apple Music streams";
+pub const BROADCASTER: &str =
+    "Broadcasters' own stations (TuneIn and others) cannot be played in Blackwax: they are not Apple Music streams";
 
 /// The key system the license request names (Windows' PlayReady).
 const KEY_SYSTEM: &str = "com.microsoft.playready";
@@ -248,10 +249,7 @@ pub(crate) fn license_body(stream: &RadioStream, key_uri: &str, challenge_b64: &
 pub(crate) fn license_of(status: u16, body: &str) -> Result<Vec<u8>> {
     use base64::{engine::general_purpose::STANDARD, Engine};
     let v: Value = serde_json::from_str(body).with_context(|| format!("radio license HTTP {status}: {}", clip(body, 200)))?;
-    let r = v
-        .pointer("/streaming-response/streaming-keys/0")
-        .or_else(|| v.pointer("/license-responses/0"))
-        .unwrap_or(&v);
+    let r = v.pointer("/streaming-response/streaming-keys/0").or_else(|| v.pointer("/license-responses/0")).unwrap_or(&v);
     let code = r.get("errorCode").or_else(|| r.get("status")).and_then(Value::as_i64);
     match code {
         Some(-1004) => bail!("Apple Music is playing on too many devices right now"),
@@ -262,7 +260,11 @@ pub(crate) fn license_of(status: u16, body: &str) -> Result<Vec<u8>> {
     if !(200..300).contains(&status) {
         bail!("radio license HTTP {status}: {}", clip(body, 200));
     }
-    let lic = r.get("license").and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or_else(|| anyhow!("radio license HTTP {status}: no license"))?;
+    let lic = r
+        .get("license")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| anyhow!("radio license HTTP {status}: no license"))?;
     STANDARD.decode(lic.trim()).map_err(|_| anyhow!("radio license: the license is not base64"))
 }
 

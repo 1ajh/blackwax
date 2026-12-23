@@ -86,27 +86,59 @@ impl Line {
 #[derive(Debug)]
 pub enum Ask {
     /// List this from now on; `generation` tells its answers from older ones.
-    Show { generation: u64, view: View },
-    Page { generation: u64, page: usize },
+    Show {
+        generation: u64,
+        view: View,
+    },
+    Page {
+        generation: u64,
+        page: usize,
+    },
     /// Show these, fetched elsewhere.
-    Hold { generation: u64, view: View, lines: Vec<Line> },
+    Hold {
+        generation: u64,
+        view: View,
+        lines: Vec<Line>,
+    },
     /// Play row `index` of what is shown, or open it.
-    Open { index: usize },
+    Open {
+        index: usize,
+    },
     /// Queue row `index`: its song, or the songs in it.
-    Enqueue { index: usize, next: bool },
+    Enqueue {
+        index: usize,
+        next: bool,
+    },
     /// The library changed: open it again.
     Reload,
 }
 
 #[derive(Debug)]
 pub enum Answer {
-    Shown { generation: u64, count: usize, first: Vec<Line> },
-    Page { generation: u64, page: usize, lines: Vec<Line> },
+    Shown {
+        generation: u64,
+        count: usize,
+        first: Vec<Line>,
+    },
+    Page {
+        generation: u64,
+        page: usize,
+        lines: Vec<Line>,
+    },
     /// The song to play, before its list is read.
     Play(Arc<Song>),
-    Around { songs: Vec<Arc<Song>>, index: usize },
-    Open { view: View, title: String },
-    Enqueue { songs: Vec<Arc<Song>>, next: bool },
+    Around {
+        songs: Vec<Arc<Song>>,
+        index: usize,
+    },
+    Open {
+        view: View,
+        title: String,
+    },
+    Enqueue {
+        songs: Vec<Arc<Song>>,
+        next: bool,
+    },
     Playlists(Vec<(String, String)>),
     Failed(String),
 }
@@ -296,7 +328,16 @@ mod tests {
     struct Fake;
     impl LibrarySource for Fake {
         fn songs(&self, _: &mut dyn FnMut(usize, Option<usize>)) -> anyhow::Result<Vec<Song>> {
-            Ok((0..300).map(|i| Song { library_id: Some(format!("i.{i}")), catalog_id: Some(i.to_string()), name: format!("Song {i:03}"), artist: if i % 2 == 0 { "Beyonc\u{e9}" } else { "BEYONCE" }.into(), album_artist: (i < 100).then(|| "Zed".into()), ..Song::default() }).collect())
+            Ok((0..300)
+                .map(|i| Song {
+                    library_id: Some(format!("i.{i}")),
+                    catalog_id: Some(i.to_string()),
+                    name: format!("Song {i:03}"),
+                    artist: if i % 2 == 0 { "Beyonc\u{e9}" } else { "BEYONCE" }.into(),
+                    album_artist: (i < 100).then(|| "Zed".into()),
+                    ..Song::default()
+                })
+                .collect())
         }
         fn albums(&self) -> anyhow::Result<Vec<Album>> {
             Ok(Vec::new())
@@ -361,9 +402,7 @@ mod tests {
     #[test]
     fn a_view_answers_with_its_size_and_first_page_then_pages() {
         let got = answers(vec![show(1, View::Songs(SongSort::Name)), Ask::Page { generation: 1, page: 2 }]);
-        let [Answer::Shown { generation: 1, count: 300, first }, Answer::Page { page: 2, lines, .. }] = &got[..] else {
-            panic!("{got:?}")
-        };
+        let [Answer::Shown { generation: 1, count: 300, first }, Answer::Page { page: 2, lines, .. }] = &got[..] else { panic!("{got:?}") };
         assert_eq!((first.len(), name(&first[0])), (PAGE, "Song 000"));
         assert_eq!((lines.len(), name(&lines[0])), (300 - 2 * PAGE, "Song 256"));
     }
@@ -383,9 +422,7 @@ mod tests {
     #[test]
     fn playing_a_row_gives_the_song_first_and_then_its_list() {
         let got = answers(vec![show(1, View::Search("song 29".into())), Ask::Open { index: 3 }]);
-        let [Answer::Shown { count: 10, .. }, Answer::Play(song), Answer::Around { songs, index: 3 }] = &got[..] else {
-            panic!("{got:?}")
-        };
+        let [Answer::Shown { count: 10, .. }, Answer::Play(song), Answer::Around { songs, index: 3 }] = &got[..] else { panic!("{got:?}") };
         assert_eq!(songs.len(), 10);
         assert_eq!(songs[3], *song);
         // A row that is gone by now plays nothing.

@@ -128,18 +128,7 @@ pub(crate) fn contains_words(hay: &str, needle: &str) -> bool {
 /// The apostrophes that folding joins words across.
 #[inline]
 fn is_apostrophe(c: char) -> bool {
-    matches!(
-        c,
-        '\'' | '`'
-            | '\u{2018}'
-            | '\u{2019}'
-            | '\u{201B}'
-            | '\u{02BC}'
-            | '\u{02B9}'
-            | '\u{00B4}'
-            | '\u{2032}'
-            | '\u{FF07}'
-    )
+    matches!(c, '\'' | '`' | '\u{2018}' | '\u{2019}' | '\u{201B}' | '\u{02BC}' | '\u{02B9}' | '\u{00B4}' | '\u{2032}' | '\u{FF07}')
 }
 
 #[inline]
@@ -186,10 +175,8 @@ fn is_joiner(c: char) -> bool {
 /// the multi-letter foldings, `_` for "not a letter".
 #[inline]
 fn decode(code: u8) -> Option<&'static str> {
-    const LETTERS: [&str; 26] = [
-        "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r",
-        "s", "t", "u", "v", "w", "x", "y", "z",
-    ];
+    const LETTERS: [&str; 26] =
+        ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z"];
     match code {
         b'a'..=b'z' => Some(LETTERS[(code - b'a') as usize]),
         b'A' => Some("ae"),
@@ -222,10 +209,8 @@ const fn build<const N: usize>(parts: &[&[u8]]) -> [u8; N] {
 
 /// U+00C0 to U+00FF (Latin-1 Supplement).
 const LATIN1: [u8; 64] = build(&[
-    b"aaaaaa", b"A", b"c", b"eeee", b"iiii", b"d", b"n", b"ooooo", b"_", b"o", b"uuuu", b"y",
-    b"T", b"S", // U+00C0 to U+00DF
-    b"aaaaaa", b"A", b"c", b"eeee", b"iiii", b"d", b"n", b"ooooo", b"_", b"o", b"uuuu", b"y",
-    b"T", b"y", // U+00E0 to U+00FF
+    b"aaaaaa", b"A", b"c", b"eeee", b"iiii", b"d", b"n", b"ooooo", b"_", b"o", b"uuuu", b"y", b"T", b"S", // U+00C0 to U+00DF
+    b"aaaaaa", b"A", b"c", b"eeee", b"iiii", b"d", b"n", b"ooooo", b"_", b"o", b"uuuu", b"y", b"T", b"y", // U+00E0 to U+00FF
 ]);
 
 /// U+0100 to U+017F (Latin Extended-A).
@@ -256,9 +241,29 @@ const LATIN_EXT_A: [u8; 128] = build(&[
 
 /// U+1E00 to U+1EFF (Latin Extended Additional, including Vietnamese).
 const LATIN_EXT_ADDITIONAL: [u8; 256] = build(&[
-    b"aa", b"bbbbbb", b"cc", b"dddddddddd", b"eeeeeeeeee", b"ff", b"gg", b"hhhhhhhhhh", b"iiii",
-    b"kkkkkk", b"llllllll", b"mmmmmm", b"nnnnnnnn", b"oooooooo", b"pppp", b"rrrrrrrr",
-    b"ssssssssss", b"tttttttt", b"uuuuuuuuuu", b"vvvv", b"wwwwwwwwww", b"xxxx", b"yy",
+    b"aa",
+    b"bbbbbb",
+    b"cc",
+    b"dddddddddd",
+    b"eeeeeeeeee",
+    b"ff",
+    b"gg",
+    b"hhhhhhhhhh",
+    b"iiii",
+    b"kkkkkk",
+    b"llllllll",
+    b"mmmmmm",
+    b"nnnnnnnn",
+    b"oooooooo",
+    b"pppp",
+    b"rrrrrrrr",
+    b"ssssssssss",
+    b"tttttttt",
+    b"uuuuuuuuuu",
+    b"vvvv",
+    b"wwwwwwwwww",
+    b"xxxx",
+    b"yy",
     b"zzzzzz",                   // U+1E00 to U+1E95
     b"htwyasssSd",               // U+1E96 to U+1E9F
     b"aaaaaaaaaaaaaaaaaaaaaaaa", // U+1EA0 to U+1EB7

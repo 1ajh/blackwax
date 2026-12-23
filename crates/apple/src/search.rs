@@ -252,7 +252,8 @@ pub(crate) fn search_answer(body: &str) -> Result<SearchAnswer> {
     let mut section = |name: &str| v.pointer_mut(&format!("/results/{name}/data")).map(Value::take);
     let songs = wire::items_from_value(section("songs")).into_iter().filter_map(wire::song).collect();
     let albums = wire::items_from_value(section("albums")).into_iter().filter_map(wire::album).filter(|a| a.catalog_id.is_some()).collect();
-    let artists = wire::items_from_value(section("artists")).into_iter().filter_map(wire::artist).filter(|a| a.catalog_id.is_some()).collect();
+    let artists =
+        wire::items_from_value(section("artists")).into_iter().filter_map(wire::artist).filter(|a| a.catalog_id.is_some()).collect();
     let playlists =
         wire::items_from_value(section("playlists")).into_iter().filter_map(wire::playlist).filter(|p| p.catalog_id.is_some()).collect();
     let list = |v: Option<Value>| match v {
@@ -507,7 +508,10 @@ impl Client {
     pub fn genre_page(&self, genre_id: &str) -> Result<Page> {
         let id = check_id(genre_id)?;
         let sf = checked_storefront(&self.storefront)?;
-        let charts = Request::get(&format!("/v1/catalog/{sf}/charts"), &[("genre", id), ("types", "songs,albums,playlists"), ("limit", CHART_LIMIT)]);
+        let charts = Request::get(
+            &format!("/v1/catalog/{sf}/charts"),
+            &[("genre", id), ("types", "songs,albums,playlists"), ("limit", CHART_LIMIT)],
+        );
         let room = Request::get(&format!("/v1/editorial/{sf}/groupings"), &[("platform", "web"), ("genre", id)]);
         let (charts, room) = std::thread::scope(|s| {
             let r = s.spawn(|| self.get_request(&room)?.map(|b| editorial_page(&b)).transpose());

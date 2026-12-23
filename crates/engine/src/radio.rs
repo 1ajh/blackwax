@@ -190,7 +190,8 @@ fn byterange(s: &str, previous_end: Option<u64>) -> Option<(u64, u64)> {
 /// that comes with it (FairPlay's and Widevine's keys beside it are left alone); a stream with
 /// keys but none of them PlayReady's, or encrypted another way, cannot play here and says so.
 pub fn parse_stream(text: &str, url: &str) -> Result<StreamPlaylist> {
-    let mut pl = StreamPlaylist { inits: Vec::new(), keys: Vec::new(), media_sequence: 0, target_duration: 0.0, segments: Vec::new(), ended: false };
+    let mut pl =
+        StreamPlaylist { inits: Vec::new(), keys: Vec::new(), media_sequence: 0, target_duration: 0.0, segments: Vec::new(), ended: false };
     let (mut key, mut init, mut duration, mut range) = (None::<usize>, None::<usize>, None::<f64>, None::<String>);
     // The keys of the current EXT-X-KEY run (a run of tags names one key in several systems).
     let mut run_has_key = false;
@@ -214,7 +215,10 @@ pub fn parse_stream(text: &str, url: &str) -> Result<StreamPlaylist> {
                 run_has_key = false;
                 continue;
             }
-            if !method.eq_ignore_ascii_case("SAMPLE-AES") && !method.eq_ignore_ascii_case("SAMPLE-AES-CTR") && !method.eq_ignore_ascii_case("ISO-23001-7") {
+            if !method.eq_ignore_ascii_case("SAMPLE-AES")
+                && !method.eq_ignore_ascii_case("SAMPLE-AES-CTR")
+                && !method.eq_ignore_ascii_case("ISO-23001-7")
+            {
                 bail!("the stream is encrypted as {method}, which Windows' PlayReady does not play");
             }
             let format = attribute(&a, "KEYFORMAT").unwrap_or("identity");
@@ -403,7 +407,9 @@ pub fn prepare(client: &Client, drm: &Arc<Drm>, id: &str, position: f64) -> Resu
     let relicense: Relicense = {
         let (client, drm, stream): (Client, Arc<Drm>, RadioStream) = (client.clone(), drm.clone(), stream.clone());
         Arc::new(move |key: &StreamKey| {
-            drm.license_for_object(&key.object, |challenge| client.radio_license(&stream, &key.uri, challenge).map_err(|e| check_token(e, Call::License)))
+            drm.license_for_object(&key.object, |challenge| {
+                client.radio_license(&stream, &key.uri, challenge).map_err(|e| check_token(e, Call::License))
+            })
         })
     };
     // First bytes on another thread while the key is licensed here.
@@ -490,7 +496,10 @@ mod tests {
         assert_eq!(v[2].url, "https://radio.test.apple.com/abs/mid.m3u8", "a path from the host's root");
         assert_eq!(v[1].bandwidth, 281_600, "BANDWIDTH, not AVERAGE-BANDWIDTH");
         assert_eq!(pick(&v).unwrap().url, "https://radio.test.apple.com/live/one/high/prog.m3u8");
-        let he_only = vec![Variant { url: "a".into(), bandwidth: 1, codecs: "mp4a.40.5".into() }, Variant { url: "b".into(), bandwidth: 9, codecs: "mp4a.40.5".into() }];
+        let he_only = vec![
+            Variant { url: "a".into(), bandwidth: 1, codecs: "mp4a.40.5".into() },
+            Variant { url: "b".into(), bandwidth: 9, codecs: "mp4a.40.5".into() },
+        ];
         assert_eq!(pick(&he_only).unwrap().url, "b");
         assert!(pick(&[]).is_none());
         assert!(variants("#EXTM3U\n#EXTINF:1,\nx.mp4\n", "https://h/x.m3u8").is_empty());
@@ -543,12 +552,14 @@ mod tests {
     fn a_discontinuity_starts_a_new_timeline_that_playback_runs_on_through() {
         // The window of a live stream that changed programme: a discontinuity before seg 103.
         let mut t = live_playlist(100, 3);
-        t.push_str("#EXT-X-DISCONTINUITY
+        t.push_str(
+            "#EXT-X-DISCONTINUITY
 #EXTINF:16.0,
 seg103.mp4
 #EXTINF:16.0,
 seg104.mp4
-");
+",
+        );
         let pl = parse_stream(&t, "https://h/p.m3u8").unwrap();
         let marked: Vec<bool> = pl.segments.iter().map(|s| s.discontinuity).collect();
         assert_eq!(marked, [false, false, false, true, false], "the DISCONTINUITY-SEQUENCE tag is no discontinuity");
@@ -638,7 +649,8 @@ seg104.mp4
         // Largest plausible input: a four-hour episode (900 segments of 16 s) and a live
         // window of an hour (225 segments), each read like Apple serves them.
         let (pr, _) = object_b64();
-        let mut ep = format!("#EXTM3U\n#EXT-X-TARGETDURATION:16\n#EXT-X-PLAYLIST-TYPE:VOD\n{}#EXT-X-MAP:URI=\"init.mp4\"\n", keys(&pr, "long"));
+        let mut ep =
+            format!("#EXTM3U\n#EXT-X-TARGETDURATION:16\n#EXT-X-PLAYLIST-TYPE:VOD\n{}#EXT-X-MAP:URI=\"init.mp4\"\n", keys(&pr, "long"));
         for i in 0..900 {
             ep.push_str(&format!("#EXTINF:16.000,\n#EXT-X-BITRATE:67\n{i}.m4s\n"));
         }

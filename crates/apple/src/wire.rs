@@ -246,11 +246,7 @@ pub(crate) fn album(r: Res<AlbumAttrs>) -> Option<Album> {
         Kind::Album => (id, None),
         Kind::LibraryAlbum => {
             // `relate=catalog` puts the catalogue album's id in relationships.catalog.data[0].
-            let rel = r
-                .relationships
-                .and_then(|r| r.catalog)
-                .and_then(|c| c.data.into_iter().next())
-                .and_then(|i| nonempty(i.id));
+            let rel = r.relationships.and_then(|r| r.catalog).and_then(|c| c.data.into_iter().next()).and_then(|i| nonempty(i.id));
             (rel.or_else(|| a.play_params.and_then(|p| nonempty(p.catalog_id))), id)
         }
         _ => return None,
@@ -273,10 +269,9 @@ pub(crate) fn artist(r: Res<ArtistAttrs>) -> Option<Artist> {
     let (catalog_id, library_id) = match r.kind {
         Kind::Artist => (id, None),
         // `relate=catalog` puts the catalogue artist's id in relationships.catalog.data[0].
-        Kind::LibraryArtist => (
-            r.relationships.and_then(|r| r.catalog).and_then(|c| c.data.into_iter().next()).and_then(|i| nonempty(i.id)),
-            id,
-        ),
+        Kind::LibraryArtist => {
+            (r.relationships.and_then(|r| r.catalog).and_then(|c| c.data.into_iter().next()).and_then(|i| nonempty(i.id)), id)
+        }
         _ => return None,
     };
     Some(Artist { catalog_id, library_id, name: a.name.unwrap_or_default(), artwork: art(a.artwork) })
@@ -287,11 +282,7 @@ pub(crate) fn playlist(r: Res<PlaylistAttrs>) -> Option<Playlist> {
     let id = nonempty(r.id);
     let (catalog_id, library_id, can_edit) = match r.kind {
         Kind::Playlist => (id, None, false),
-        Kind::LibraryPlaylist => (
-            a.play_params.and_then(|p| nonempty(p.global_id)),
-            id,
-            a.can_edit.unwrap_or(false),
-        ),
+        Kind::LibraryPlaylist => (a.play_params.and_then(|p| nonempty(p.global_id)), id, a.can_edit.unwrap_or(false)),
         _ => return None,
     };
     let description = a.description.and_then(|d| nonempty(d.standard).or(nonempty(d.short)));

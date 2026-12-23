@@ -17,7 +17,11 @@ fn main() -> anyhow::Result<()> {
     })?;
     println!(
         "synced {} songs, {} albums, {} playlists in {} ms -> {}",
-        stats.songs, stats.albums, stats.playlists, stats.millis, path.display()
+        stats.songs,
+        stats.albums,
+        stats.playlists,
+        stats.millis,
+        path.display()
     );
     drop(lib);
 

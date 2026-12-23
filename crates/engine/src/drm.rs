@@ -6,20 +6,17 @@
 
 use crate::apple::{cache_dir, Client};
 use crate::fatal::{check_token, Call};
-use blackwax_media::win::playready::{self, SessionEvent};
 use anyhow::{anyhow, bail, Context, Result};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
+use blackwax_media::win::playready::{self, SessionEvent};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use windows::core::w;
 use windows::Win32::Media::MediaFoundation::{IMFContentDecryptionModule, IMFContentDecryptionModuleSession};
 
 /// PlayReady's protection system id, big-endian as a PSSH box carries it.
-const PLAYREADY_SYSTEM_ID: [u8; 16] = [
-    0x9a, 0x04, 0xf0, 0x79, 0x98, 0x40, 0x42, 0x86, 0xab, 0x92, 0xe6, 0x5b, 0xe0, 0x88, 0x5f, 0x95,
-];
-const LICENSE_URL: &str =
-    "https://play.itunes.apple.com/WebObjects/MZPlay.woa/wa/acquireWebPlaybackLicense";
+const PLAYREADY_SYSTEM_ID: [u8; 16] = [0x9a, 0x04, 0xf0, 0x79, 0x98, 0x40, 0x42, 0x86, 0xab, 0x92, 0xe6, 0x5b, 0xe0, 0x88, 0x5f, 0x95];
+const LICENSE_URL: &str = "https://play.itunes.apple.com/WebObjects/MZPlay.woa/wa/acquireWebPlaybackLicense";
 
 pub struct Drm {
     pub cdm: IMFContentDecryptionModule,
@@ -52,8 +49,8 @@ impl Drm {
     /// Opens the system PlayReady module (software security level, the one this PC supports).
     pub fn open() -> Result<Drm> {
         let store = cache_dir().join("cdm");
-        let cdm = playready::create(playready::software_key_system(), false, "blackwax", &store)
-            .context("opening Windows' PlayReady module")?;
+        let cdm =
+            playready::create(playready::software_key_system(), false, "blackwax", &store).context("opening Windows' PlayReady module")?;
         Ok(Drm { cdm })
     }
 

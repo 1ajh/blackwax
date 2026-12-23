@@ -33,9 +33,7 @@ pub type KeyId = [u8; 16];
 
 /// The Common SystemID of `pssh` boxes that list key ids (W3C "ISO Common Encryption 'cenc'
 /// Protection Scheme" initialization data format).
-pub const COMMON_SYSTEM_ID: [u8; 16] = [
-    0x10, 0x77, 0xef, 0xec, 0xc0, 0xb2, 0x4d, 0x02, 0xac, 0xe3, 0x3c, 0x1e, 0x52, 0xe2, 0xfb, 0x4b,
-];
+pub const COMMON_SYSTEM_ID: [u8; 16] = [0x10, 0x77, 0xef, 0xec, 0xc0, 0xb2, 0x4d, 0x02, 0xac, 0xe3, 0x3c, 0x1e, 0x52, 0xe2, 0xfb, 0x4b];
 
 /// Where decryption keys come from.
 pub trait Keys {
@@ -143,31 +141,20 @@ pub(crate) fn children(b: &[u8], start: usize, end: usize) -> Vec<(usize, usize,
 }
 
 /// The first child box of `b[start..end]` of type `typ`: (start, end, header length).
-pub(crate) fn child(
-    b: &[u8],
-    start: usize,
-    end: usize,
-    typ: &[u8; 4],
-) -> Option<(usize, usize, usize)> {
-    children(b, start, end)
-        .into_iter()
-        .find(|c| &c.2 == typ)
-        .map(|(s, e, _, h)| (s, e, h))
+pub(crate) fn child(b: &[u8], start: usize, end: usize, typ: &[u8; 4]) -> Option<(usize, usize, usize)> {
+    children(b, start, end).into_iter().find(|c| &c.2 == typ).map(|(s, e, _, h)| (s, e, h))
 }
 
 pub(crate) fn be32(b: &[u8], p: usize) -> Option<u32> {
-    b.get(p..p + 4)
-        .map(|s| u32::from_be_bytes(s.try_into().unwrap()))
+    b.get(p..p + 4).map(|s| u32::from_be_bytes(s.try_into().unwrap()))
 }
 
 pub(crate) fn be64(b: &[u8], p: usize) -> Option<u64> {
-    b.get(p..p + 8)
-        .map(|s| u64::from_be_bytes(s.try_into().unwrap()))
+    b.get(p..p + 8).map(|s| u64::from_be_bytes(s.try_into().unwrap()))
 }
 
 pub(crate) fn be16(b: &[u8], p: usize) -> Option<u16> {
-    b.get(p..p + 2)
-        .map(|s| u16::from_be_bytes(s.try_into().unwrap()))
+    b.get(p..p + 2).map(|s| u16::from_be_bytes(s.try_into().unwrap()))
 }
 
 fn retype(b: &mut [u8], at: usize, typ: &[u8; 4]) {
@@ -476,12 +463,7 @@ impl Decryptor {
 
     /// Decrypts a media segment (`moof` of `moof_len` bytes, then its `mdat`) in place; `Err` names
     /// a key it needs that `keys` does not have (and leaves the bytes as they were).
-    fn decrypt_fragment(
-        &self,
-        b: &mut [u8],
-        moof_len: usize,
-        keys: &dyn Keys,
-    ) -> Result<(), KeyId> {
+    fn decrypt_fragment(&self, b: &mut [u8], moof_len: usize, keys: &dyn Keys) -> Result<(), KeyId> {
         let mut jobs: Vec<(Track, Vec<Sample>)> = Vec::new();
         let mut retyped = Vec::new();
         let mut prev_end: Option<usize> = None;
@@ -520,13 +502,7 @@ impl Decryptor {
                 };
                 match track.scheme {
                     Scheme::Cenc => decrypt_cenc(&cipher, &s.iv, &s.subsamples, data),
-                    Scheme::Cbcs => decrypt_cbcs(
-                        &cipher,
-                        &s.iv,
-                        &s.subsamples,
-                        (track.crypt, track.skip),
-                        data,
-                    ),
+                    Scheme::Cbcs => decrypt_cbcs(&cipher, &s.iv, &s.subsamples, (track.crypt, track.skip), data),
                     Scheme::Other => {}
                 }
             }
@@ -546,20 +522,10 @@ pub(crate) fn read_mvex(b: &[u8], start: usize, end: usize) -> HashMap<u32, Trex
             continue;
         }
         // (version and flags, track_ID, default_sample_description_index, then the defaults)
-        if let (Some(id), Some(duration), Some(size), Some(flags)) = (
-            be32(b, ts + th + 4),
-            be32(b, ts + th + 12),
-            be32(b, ts + th + 16),
-            be32(b, ts + th + 20),
-        ) {
-            out.insert(
-                id,
-                Trex {
-                    duration,
-                    size,
-                    flags,
-                },
-            );
+        if let (Some(id), Some(duration), Some(size), Some(flags)) =
+            (be32(b, ts + th + 4), be32(b, ts + th + 12), be32(b, ts + th + 16), be32(b, ts + th + 20))
+        {
+            out.insert(id, Trex { duration, size, flags });
         }
     }
     out
@@ -567,13 +533,7 @@ pub(crate) fn read_mvex(b: &[u8], start: usize, end: usize) -> HashMap<u32, Trex
 
 /// The protection of an `encv`/`enca` sample entry (`b[es..ee]`, header length `eh`): its `sinf`
 /// (start and end), the original format (`frma`) and the scheme with its `tenc`.
-pub(crate) fn read_sinf(
-    b: &[u8],
-    es: usize,
-    ee: usize,
-    eh: usize,
-    video: bool,
-) -> Option<(usize, usize, [u8; 4], Track)> {
+pub(crate) fn read_sinf(b: &[u8], es: usize, ee: usize, eh: usize, video: bool) -> Option<(usize, usize, [u8; 4], Track)> {
     // The sample entry's own fields: VisualSampleEntry 78 bytes, AudioSampleEntry 28 (more for
     // QuickTime sound descriptions version 1 and 2).
     let fields = if video {
@@ -602,11 +562,7 @@ pub(crate) fn read_sinf(
     if t.len() < 24 {
         return None;
     }
-    let (crypt, skip) = if t[0] > 0 {
-        (t[5] >> 4, t[5] & 15)
-    } else {
-        (0, 0)
-    };
+    let (crypt, skip) = if t[0] > 0 { (t[5] >> 4, t[5] & 15) } else { (0, 0) };
     let protected = t[6] != 0;
     let iv_size = t[7];
     let kid: KeyId = t[8..24].try_into().unwrap();
@@ -616,20 +572,7 @@ pub(crate) fn read_sinf(
     } else {
         None
     };
-    Some((
-        ss,
-        se,
-        format,
-        Track {
-            scheme,
-            protected,
-            kid,
-            iv_size,
-            constant_iv,
-            crypt,
-            skip,
-        },
-    ))
+    Some((ss, se, format, Track { scheme, protected, kid, iv_size, constant_iv, crypt, skip }))
 }
 
 /// A track fragment's samples (`b[start..end]` the children of a `traf`, `b` starting at its
@@ -643,10 +586,7 @@ pub(crate) fn read_traf<'a>(
     lookup: &dyn Fn(u32) -> (Option<&'a Track>, Option<Trex>),
 ) -> Option<Traf> {
     let kids = children(b, start, end);
-    let (hs, _, hh) = kids
-        .iter()
-        .find(|c| &c.2 == b"tfhd")
-        .map(|c| (c.0, c.1, c.3))?;
+    let (hs, _, hh) = kids.iter().find(|c| &c.2 == b"tfhd").map(|c| (c.0, c.1, c.3))?;
     let flags = be32(b, hs + hh)? & 0xff_ffff;
     let id = be32(b, hs + hh + 4)?;
     let (track, trex) = lookup(id);
@@ -675,11 +615,7 @@ pub(crate) fn read_traf<'a>(
     if flags & 0x20 != 0 {
         default_flags = be32(b, q)?;
     }
-    let base = if flags & 0x2_0000 != 0 {
-        0
-    } else {
-        prev_end.unwrap_or(0)
-    };
+    let base = if flags & 0x2_0000 != 0 { 0 } else { prev_end.unwrap_or(0) };
     let decode_time = kids.iter().find(|c| &c.2 == b"tfdt").and_then(|c| {
         let at = c.0 + c.3;
         if *b.get(at)? == 1 {
@@ -750,24 +686,13 @@ pub(crate) fn read_traf<'a>(
         data_end = Some(offset);
     }
     let Some(track) = track else {
-        return Some(Traf {
-            id,
-            track: None,
-            samples,
-            data_end,
-            decode_time,
-            aux: Vec::new(),
-        });
+        return Some(Traf { id, track: None, samples, data_end, decode_time, aux: Vec::new() });
     };
     // The sample auxiliary information: `senc`, else `saiz` with `saio`.
     let senc = kids.iter().find(|c| &c.2 == b"senc");
     let saiz = kids.iter().find(|c| &c.2 == b"saiz");
     let saio = kids.iter().find(|c| &c.2 == b"saio");
-    let aux = kids
-        .iter()
-        .filter(|c| matches!(&c.2, b"senc" | b"saiz" | b"saio"))
-        .map(|c| c.0)
-        .collect();
+    let aux = kids.iter().filter(|c| matches!(&c.2, b"senc" | b"saiz" | b"saio")).map(|c| c.0).collect();
     let iv_size = track.iv_size as usize;
     let read_entry = |b: &[u8], q: &mut usize, subs: bool, s: &mut Sample| -> Option<()> {
         if iv_size > 0 {
@@ -823,31 +748,16 @@ pub(crate) fn read_traf<'a>(
         if entries != 1 {
             return None;
         }
-        let at = if oflags >> 24 == 1 {
-            be64(b, oq + 4)? as usize
-        } else {
-            be32(b, oq + 4)? as usize
-        };
+        let at = if oflags >> 24 == 1 { be64(b, oq + 4)? as usize } else { be32(b, oq + 4)? as usize };
         let mut q = base + at;
         for (i, s) in samples.iter_mut().take(count).enumerate() {
-            let size = if default == 0 {
-                *b.get(sizes_at + i)? as usize
-            } else {
-                default
-            };
+            let size = if default == 0 { *b.get(sizes_at + i)? as usize } else { default };
             let mut r = q;
             read_entry(b, &mut r, size > iv_size, s)?;
             q += size;
         }
     }
-    Some(Traf {
-        id,
-        track: Some(track),
-        samples,
-        data_end,
-        decode_time,
-        aux,
-    })
+    Some(Traf { id, track: Some(track), samples, data_end, decode_time, aux })
 }
 
 /// One sample of a track fragment.
@@ -894,12 +804,7 @@ fn protected_ranges(subsamples: &[(usize, usize)], len: usize) -> Vec<(usize, us
 
 /// `cenc`: AES-128 CTR, the counter block the IV (8-byte IVs padded with zeros) counting up in its
 /// low 64 bits, run continuously over the protected ranges of the sample.
-pub(crate) fn decrypt_cenc(
-    cipher: &Aes128,
-    iv: &[u8; 16],
-    subsamples: &[(usize, usize)],
-    data: &mut [u8],
-) {
+pub(crate) fn decrypt_cenc(cipher: &Aes128, iv: &[u8; 16], subsamples: &[(usize, usize)], data: &mut [u8]) {
     let mut counter = *iv;
     let mut stream = [0u8; 16];
     let mut used = 16;
@@ -921,20 +826,10 @@ pub(crate) fn decrypt_cenc(
 /// `cbcs`: AES-128 CBC from the IV at each protected range, over `crypt` blocks of every
 /// `crypt + skip` (all blocks when both are 0), the chain carried across the skipped blocks; the
 /// trailing partial block stays in the clear.
-fn decrypt_cbcs(
-    cipher: &Aes128,
-    iv: &[u8; 16],
-    subsamples: &[(usize, usize)],
-    (crypt, skip): (u8, u8),
-    data: &mut [u8],
-) {
+fn decrypt_cbcs(cipher: &Aes128, iv: &[u8; 16], subsamples: &[(usize, usize)], (crypt, skip): (u8, u8), data: &mut [u8]) {
     for (s, e) in protected_ranges(subsamples, data.len()) {
         let blocks = (e - s) / 16;
-        let (crypt, skip) = if crypt == 0 && skip == 0 {
-            (blocks.max(1), 0)
-        } else {
-            (crypt as usize, skip as usize)
-        };
+        let (crypt, skip) = if crypt == 0 && skip == 0 { (blocks.max(1), 0) } else { (crypt as usize, skip as usize) };
         let mut chain = *iv;
         let mut i = 0;
         while i < blocks {
@@ -973,20 +868,12 @@ mod tests {
     }
 
     const KID: KeyId = [7; 16];
-    const KEY: [u8; 16] = [
-        0x6b, 0x2a, 0x4e, 0x55, 0x01, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb,
-        0xcc,
-    ];
+    const KEY: [u8; 16] = [0x6b, 0x2a, 0x4e, 0x55, 0x01, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc];
 
     /// The CTR encryption of `data` (its own inverse).
     fn ctr(iv: &[u8; 16], subs: &[(usize, usize)], data: &[u8]) -> Vec<u8> {
         let mut d = data.to_vec();
-        decrypt_cenc(
-            &Aes128::new(GenericArray::from_slice(&KEY)),
-            iv,
-            subs,
-            &mut d,
-        );
+        decrypt_cenc(&Aes128::new(GenericArray::from_slice(&KEY)), iv, subs, &mut d);
         d
     }
 
@@ -999,44 +886,18 @@ mod tests {
     }
 
     fn init() -> Vec<u8> {
-        let tkhd = full(
-            b"tkhd",
-            0,
-            0,
-            &[[0u8; 8].as_slice(), &1u32.to_be_bytes(), &[0u8; 68]].concat(),
-        );
+        let tkhd = full(b"tkhd", 0, 0, &[[0u8; 8].as_slice(), &1u32.to_be_bytes(), &[0u8; 68]].concat());
         let mut tenc = vec![0, 0, 1, 8];
         tenc.extend_from_slice(&KID);
         let sinf = bx(
             b"sinf",
-            &[
-                bx(b"frma", b"avc1"),
-                full(b"schm", 0, 0, b"cenc\x00\x01\x00\x00"),
-                bx(b"schi", &full(b"tenc", 0, 0, &tenc)),
-            ]
-            .concat(),
+            &[bx(b"frma", b"avc1"), full(b"schm", 0, 0, b"cenc\x00\x01\x00\x00"), bx(b"schi", &full(b"tenc", 0, 0, &tenc))].concat(),
         );
-        let encv = bx(
-            b"encv",
-            &[[0u8; 78].as_slice(), &bx(b"avcC", &[1, 2, 3]), &sinf].concat(),
-        );
-        let stsd = full(
-            b"stsd",
-            0,
-            0,
-            &[1u32.to_be_bytes().as_slice(), &encv].concat(),
-        );
+        let encv = bx(b"encv", &[[0u8; 78].as_slice(), &bx(b"avcC", &[1, 2, 3]), &sinf].concat());
+        let stsd = full(b"stsd", 0, 0, &[1u32.to_be_bytes().as_slice(), &encv].concat());
         let stbl = bx(b"stbl", &stsd);
         let trak = bx(b"trak", &[tkhd, bx(b"mdia", &bx(b"minf", &stbl))].concat());
-        let trex = full(
-            b"trex",
-            0,
-            0,
-            &[1u32, 1, 0, 0, 0]
-                .iter()
-                .flat_map(|v| v.to_be_bytes())
-                .collect::<Vec<_>>(),
-        );
+        let trex = full(b"trex", 0, 0, &[1u32, 1, 0, 0, 0].iter().flat_map(|v| v.to_be_bytes()).collect::<Vec<_>>());
         let moov = bx(b"moov", &[pssh(), trak, bx(b"mvex", &trex)].concat());
         [bx(b"ftyp", b"isom"), moov].concat()
     }
@@ -1051,11 +912,7 @@ mod tests {
         pad2[..8].copy_from_slice(&iv2);
         let s1 = &clear[..5];
         let s2 = &clear[5..25];
-        let mdat_body = if plain {
-            clear.to_vec()
-        } else {
-            [ctr(&pad1, &[], s1), ctr(&pad2, &[(3, 17)], s2)].concat()
-        };
+        let mdat_body = if plain { clear.to_vec() } else { [ctr(&pad1, &[], s1), ctr(&pad2, &[(3, 17)], s2)].concat() };
         let tfhd = full(b"tfhd", 0, 0x2_0000, &1u32.to_be_bytes());
         let mut senc = 2u32.to_be_bytes().to_vec();
         senc.extend_from_slice(&iv1);
@@ -1066,24 +923,10 @@ mod tests {
         senc.extend_from_slice(&17u32.to_be_bytes());
         let senc = full(b"senc", 0, 2, &senc);
         // trun: data offset and sample sizes; the offset is fixed after the moof's size is known.
-        let trun = |off: u32| {
-            full(
-                b"trun",
-                0,
-                0x201,
-                &[2u32, off, 5, 20]
-                    .iter()
-                    .flat_map(|v| v.to_be_bytes())
-                    .collect::<Vec<_>>(),
-            )
-        };
-        let moof_len =
-            |off| 8 + bx(b"traf", &[tfhd.clone(), trun(off), senc.clone()].concat()).len();
+        let trun = |off: u32| full(b"trun", 0, 0x201, &[2u32, off, 5, 20].iter().flat_map(|v| v.to_be_bytes()).collect::<Vec<_>>());
+        let moof_len = |off| 8 + bx(b"traf", &[tfhd.clone(), trun(off), senc.clone()].concat()).len();
         let off = (moof_len(0) + 8) as u32;
-        let moof = bx(
-            b"moof",
-            &bx(b"traf", &[tfhd.clone(), trun(off), senc.clone()].concat()),
-        );
+        let moof = bx(b"moof", &bx(b"traf", &[tfhd.clone(), trun(off), senc.clone()].concat()));
         [moof, bx(b"mdat", &mdat_body)].concat()
     }
 
@@ -1099,7 +942,8 @@ mod tests {
     #[test]
     fn a_constant_iv_reaches_every_sample_even_past_an_empty_senc() {
         let civ: [u8; 16] = [0x0d, 0x8b, 0x0a, 0x99, 0x81, 0x2d, 0xc8, 0xc5, 0x4e, 0x9b, 0x4c, 0x9e, 0x9c, 0xc0, 0x28, 0xca];
-        let track = Track { scheme: Scheme::Cbcs, protected: true, kid: KID, iv_size: 0, constant_iv: Some(civ.to_vec()), crypt: 0, skip: 0 };
+        let track =
+            Track { scheme: Scheme::Cbcs, protected: true, kid: KID, iv_size: 0, constant_iv: Some(civ.to_vec()), crypt: 0, skip: 0 };
         let lookup = |_: u32| (Some(&track), None);
         let tfhd = full(b"tfhd", 0, 0x2_0000, &1u32.to_be_bytes());
         let trun = full(b"trun", 0, 0x201, &[2u32, 0, 5, 20].iter().flat_map(|v| v.to_be_bytes()).collect::<Vec<_>>());

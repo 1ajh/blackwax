@@ -14,16 +14,12 @@ use windows::core::{implement, Interface, Ref, Result, BSTR, GUID, HSTRING, PCWS
 use windows::Win32::Foundation::PROPERTYKEY;
 use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::System::Com::StructuredStorage::{
-    CreateStreamOnHGlobal, PropVariantClear, PROPVARIANT, PROPVARIANT_0, PROPVARIANT_0_0,
-    PROPVARIANT_0_0_0,
+    CreateStreamOnHGlobal, PropVariantClear, PROPVARIANT, PROPVARIANT_0, PROPVARIANT_0_0, PROPVARIANT_0_0_0,
 };
 use windows::Win32::System::Com::{
-    CoCreateInstance, CoTaskMemAlloc, IStream, CLSCTX_INPROC_SERVER, STATFLAG, STATFLAG_NONAME,
-    STATFLAG_NOOPEN, STATSTG, STREAM_SEEK_SET,
+    CoCreateInstance, CoTaskMemAlloc, IStream, CLSCTX_INPROC_SERVER, STATFLAG, STATFLAG_NONAME, STATFLAG_NOOPEN, STATSTG, STREAM_SEEK_SET,
 };
-use windows::Win32::System::Variant::{
-    VARENUM, VT_BSTR, VT_LPWSTR, VT_UI4, VT_UNKNOWN, VT_VARIANT, VT_VECTOR,
-};
+use windows::Win32::System::Variant::{VARENUM, VT_BSTR, VT_LPWSTR, VT_UI4, VT_UNKNOWN, VT_VARIANT, VT_VECTOR};
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, PSCreateMemoryPropertyStore};
 
 /// The key system with software security (SL2000).
@@ -44,10 +40,7 @@ fn key_system_for(build: u32) -> &'static str {
 /// both: a process can only ever open one.
 pub fn software_key_system() -> &'static str {
     use windows::Win32::System::SystemInformation::OSVERSIONINFOW;
-    let mut v = OSVERSIONINFOW {
-        dwOSVersionInfoSize: std::mem::size_of::<OSVERSIONINFOW>() as u32,
-        ..Default::default()
-    };
+    let mut v = OSVERSIONINFOW { dwOSVersionInfoSize: std::mem::size_of::<OSVERSIONINFOW>() as u32, ..Default::default() };
     // SAFETY: an out struct with its size set. It cannot fail; a zero build reads as Windows 10.
     let _ = unsafe { windows::Wdk::System::SystemServices::RtlGetVersion(&mut v) };
     key_system_for(v.dwBuildNumber)
@@ -57,68 +50,19 @@ pub fn software_key_system() -> &'static str {
 pub const RECOMMENDATION_3000: &str = "com.microsoft.playready.recommendation.3000";
 
 const fn key(data1: u32, data2: u16, data3: u16, data4: [u8; 8], pid: u32) -> PROPERTYKEY {
-    PROPERTYKEY {
-        fmtid: GUID {
-            data1,
-            data2,
-            data3,
-            data4,
-        },
-        pid,
-    }
+    PROPERTYKEY { fmtid: GUID { data1, data2, data3, data4 }, pid }
 }
 
 // mfmediaengine.h and mfcontentdecryptionmodule.h (PID_FIRST_USABLE is 2).
-const MF_EME_PERSISTEDSTATE: PROPERTYKEY = key(
-    0x5d4df6ae,
-    0x9af1,
-    0x4e3d,
-    [0x95, 0x5b, 0x0e, 0x4b, 0xd2, 0x2f, 0xed, 0xf0],
-    5,
-);
-const MF_EME_DISTINCTIVEID: PROPERTYKEY = key(
-    0x7dc9c4a5,
-    0x12be,
-    0x497e,
-    [0x8b, 0xff, 0x9b, 0x60, 0xb2, 0xdc, 0x58, 0x45],
-    4,
-);
-const MF_EME_AUDIOCAPABILITIES: PROPERTYKEY = key(
-    0x980fbb84,
-    0x297d,
-    0x4ea7,
-    [0x89, 0x5f, 0xbc, 0xf2, 0x8a, 0x46, 0x28, 0x81],
-    6,
-);
-const MF_EME_VIDEOCAPABILITIES: PROPERTYKEY = key(
-    0xb172f83d,
-    0x30dd,
-    0x4c10,
-    [0x80, 0x06, 0xed, 0x53, 0xda, 0x4d, 0x3b, 0xdb],
-    7,
-);
-const MF_EME_ROBUSTNESS: PROPERTYKEY = key(
-    0x9d3d2b9e,
-    0x7023,
-    0x4944,
-    [0xa8, 0xf5, 0xec, 0xca, 0x52, 0xa4, 0x69, 0x90],
-    3,
-);
-const MF_CONTENTDECRYPTIONMODULE_STOREPATH: PROPERTYKEY = key(
-    0x77d993b9,
-    0xba61,
-    0x4bb7,
-    [0x92, 0xc6, 0x18, 0xc8, 0x6a, 0x18, 0x9c, 0x06],
-    2,
-);
+const MF_EME_PERSISTEDSTATE: PROPERTYKEY = key(0x5d4df6ae, 0x9af1, 0x4e3d, [0x95, 0x5b, 0x0e, 0x4b, 0xd2, 0x2f, 0xed, 0xf0], 5);
+const MF_EME_DISTINCTIVEID: PROPERTYKEY = key(0x7dc9c4a5, 0x12be, 0x497e, [0x8b, 0xff, 0x9b, 0x60, 0xb2, 0xdc, 0x58, 0x45], 4);
+const MF_EME_AUDIOCAPABILITIES: PROPERTYKEY = key(0x980fbb84, 0x297d, 0x4ea7, [0x89, 0x5f, 0xbc, 0xf2, 0x8a, 0x46, 0x28, 0x81], 6);
+const MF_EME_VIDEOCAPABILITIES: PROPERTYKEY = key(0xb172f83d, 0x30dd, 0x4c10, [0x80, 0x06, 0xed, 0x53, 0xda, 0x4d, 0x3b, 0xdb], 7);
+const MF_EME_ROBUSTNESS: PROPERTYKEY = key(0x9d3d2b9e, 0x7023, 0x4944, [0xa8, 0xf5, 0xec, 0xca, 0x52, 0xa4, 0x69, 0x90], 3);
+const MF_CONTENTDECRYPTIONMODULE_STOREPATH: PROPERTYKEY =
+    key(0x77d993b9, 0xba61, 0x4bb7, [0x92, 0xc6, 0x18, 0xc8, 0x6a, 0x18, 0x9c, 0x06], 2);
 /// The module's origin identifier: a key of the browser's own, not of the SDK.
-const ORIGIN_ID: PROPERTYKEY = key(
-    0x1218a3e2,
-    0xcfb0,
-    0x4c98,
-    [0x90, 0xe5, 0x5f, 0x58, 0x18, 0xd4, 0xb6, 0x7e],
-    2,
-);
+const ORIGIN_ID: PROPERTYKEY = key(0x1218a3e2, 0xcfb0, 0x4c98, [0x90, 0xe5, 0x5f, 0x58, 0x18, 0xd4, 0xb6, 0x7e], 2);
 const MF_MEDIAKEYS_REQUIREMENT_REQUIRED: u32 = 1;
 
 // The protected media path's EME store activation object and the attributes that name what it
@@ -130,13 +74,7 @@ const GUID_OBJECT_STREAM: GUID = GUID::from_u128(0x3e73735c_e6c0_481d_8260_ee5db
 fn variant(vt: VARENUM, value: PROPVARIANT_0_0_0) -> PROPVARIANT {
     PROPVARIANT {
         Anonymous: PROPVARIANT_0 {
-            Anonymous: std::mem::ManuallyDrop::new(PROPVARIANT_0_0 {
-                vt,
-                wReserved1: 0,
-                wReserved2: 0,
-                wReserved3: 0,
-                Anonymous: value,
-            }),
+            Anonymous: std::mem::ManuallyDrop::new(PROPVARIANT_0_0 { vt, wReserved1: 0, wReserved2: 0, wReserved3: 0, Anonymous: value }),
         },
     }
 }
@@ -163,12 +101,7 @@ fn lpwstr(s: &str) -> PROPVARIANT {
     if !p.is_null() {
         unsafe { std::ptr::copy_nonoverlapping(wide.as_ptr(), p, wide.len()) };
     }
-    variant(
-        VT_LPWSTR,
-        PROPVARIANT_0_0_0 {
-            pwszVal: windows::core::PWSTR(p),
-        },
-    )
+    variant(VT_LPWSTR, PROPVARIANT_0_0_0 { pwszVal: windows::core::PWSTR(p) })
 }
 
 /// A `VT_VARIANT | VT_VECTOR` of `VT_UNKNOWN` property stores.
@@ -184,12 +117,7 @@ fn stores(items: &[IPropertyStore]) -> PROPVARIANT {
     if !elems.is_null() {
         for (i, s) in items.iter().enumerate() {
             let unknown: windows::core::IUnknown = s.cast().expect("a property store is IUnknown");
-            let v = variant(
-                VT_UNKNOWN,
-                PROPVARIANT_0_0_0 {
-                    punkVal: std::mem::ManuallyDrop::new(Some(unknown)),
-                },
-            );
+            let v = variant(VT_UNKNOWN, PROPVARIANT_0_0_0 { punkVal: std::mem::ManuallyDrop::new(Some(unknown)) });
             // SAFETY: `i < n`, inside the allocation; written without reading the old bytes.
             unsafe { std::ptr::write(elems.add(i), v) };
         }
@@ -219,14 +147,9 @@ pub fn factory(key_system: &str) -> Result<IMFContentDecryptionModuleFactory> {
     super::ensure_com();
     // SAFETY: plain COM activation and a factory call with an out pointer the wrapper owns.
     unsafe {
-        let class: IMFMediaEngineClassFactory4 =
-            CoCreateInstance(&CLSID_MFMediaEngineClassFactory, None, CLSCTX_INPROC_SERVER)?;
+        let class: IMFMediaEngineClassFactory4 = CoCreateInstance(&CLSID_MFMediaEngineClassFactory, None, CLSCTX_INPROC_SERVER)?;
         let mut p = std::ptr::null_mut();
-        class.CreateContentDecryptionModuleFactory(
-            &HSTRING::from(key_system),
-            &IMFContentDecryptionModuleFactory::IID,
-            &mut p,
-        )?;
+        class.CreateContentDecryptionModuleFactory(&HSTRING::from(key_system), &IMFContentDecryptionModuleFactory::IID, &mut p)?;
         Ok(IMFContentDecryptionModuleFactory::from_raw(p))
     }
 }
@@ -237,11 +160,7 @@ pub fn type_supported(key_system: &str, content_type: &str) -> bool {
     super::ensure_com();
     // SAFETY: COM activation; the strings live across the call.
     unsafe {
-        let Ok(ext) = CoCreateInstance::<_, IMFExtendedDRMTypeSupport>(
-            &CLSID_MFMediaEngineClassFactory,
-            None,
-            CLSCTX_INPROC_SERVER,
-        ) else {
+        let Ok(ext) = CoCreateInstance::<_, IMFExtendedDRMTypeSupport>(&CLSID_MFMediaEngineClassFactory, None, CLSCTX_INPROC_SERVER) else {
             return false;
         };
         ext.IsTypeSupportedEx(&BSTR::from(content_type), &BSTR::from(key_system))
@@ -253,12 +172,7 @@ pub fn type_supported(key_system: &str, content_type: &str) -> bool {
 /// Creates the module: one configuration (hardware robustness when `hardware`, persistent state and a
 /// distinctive identifier required, as the system's PlayReady needs both), the store folder, and
 /// the protected media path host the module asks for before its first request.
-pub fn create(
-    key_system: &str,
-    hardware: bool,
-    origin_id: &str,
-    store: &Path,
-) -> Result<IMFContentDecryptionModule> {
+pub fn create(key_system: &str, hardware: bool, origin_id: &str, store: &Path) -> Result<IMFContentDecryptionModule> {
     let factory = factory(key_system)?;
     // SAFETY: the key system string lives across the call.
     if !unsafe { factory.IsTypeSupported(&HSTRING::from(key_system), PCWSTR::null()) }.as_bool() {
@@ -267,42 +181,19 @@ pub fn create(
     let video = property_store()?;
     if hardware {
         let s = BSTR::from("3000");
-        set(
-            &video,
-            &MF_EME_ROBUSTNESS,
-            variant(
-                VT_BSTR,
-                PROPVARIANT_0_0_0 {
-                    bstrVal: std::mem::ManuallyDrop::new(s),
-                },
-            ),
-        )?;
+        set(&video, &MF_EME_ROBUSTNESS, variant(VT_BSTR, PROPVARIANT_0_0_0 { bstrVal: std::mem::ManuallyDrop::new(s) }))?;
     }
     let config = property_store()?;
     set(&config, &MF_EME_AUDIOCAPABILITIES, stores(&[]))?;
     set(&config, &MF_EME_VIDEOCAPABILITIES, stores(&[video]))?;
-    set(
-        &config,
-        &MF_EME_PERSISTEDSTATE,
-        u4(MF_MEDIAKEYS_REQUIREMENT_REQUIRED),
-    )?;
-    set(
-        &config,
-        &MF_EME_DISTINCTIVEID,
-        u4(MF_MEDIAKEYS_REQUIREMENT_REQUIRED),
-    )?;
+    set(&config, &MF_EME_PERSISTEDSTATE, u4(MF_MEDIAKEYS_REQUIREMENT_REQUIRED))?;
+    set(&config, &MF_EME_DISTINCTIVEID, u4(MF_MEDIAKEYS_REQUIREMENT_REQUIRED))?;
     // SAFETY: the configuration array lives across the call.
-    let access = unsafe {
-        factory.CreateContentDecryptionModuleAccess(&HSTRING::from(key_system), &[Some(config)])
-    }?;
+    let access = unsafe { factory.CreateContentDecryptionModuleAccess(&HSTRING::from(key_system), &[Some(config)]) }?;
     std::fs::create_dir_all(store).map_err(|_| windows::core::Error::from(MF_E_NOT_AVAILABLE))?;
     let props = property_store()?;
     set(&props, &ORIGIN_ID, lpwstr(origin_id))?;
-    set(
-        &props,
-        &MF_CONTENTDECRYPTIONMODULE_STOREPATH,
-        lpwstr(&store.to_string_lossy()),
-    )?;
+    set(&props, &MF_CONTENTDECRYPTIONMODULE_STOREPATH, lpwstr(&store.to_string_lossy()))?;
     // SAFETY: a plain call with a live property store.
     let cdm = unsafe { access.CreateContentDecryptionModule(&props) }?;
     set_pmp_host(&cdm)?;
@@ -314,17 +205,11 @@ fn set_pmp_host(cdm: &IMFContentDecryptionModule) -> Result<()> {
     // SAFETY: GetService with an interface id and a matching out pointer.
     unsafe {
         if let Ok(host) = services.GetService::<IMFPMPHost>(&MF_CONTENTDECRYPTIONMODULE_SERVICE) {
-            let app: IMFPMPHostApp = PmpHostApp {
-                host: Host::Pmp(host),
-            }
-            .into();
+            let app: IMFPMPHostApp = PmpHostApp { host: Host::Pmp(host) }.into();
             return cdm.SetPMPHostApp(&app);
         }
         let host = services.GetService::<IMFPMPHostApp>(&MF_CONTENTDECRYPTIONMODULE_SERVICE)?;
-        let app: IMFPMPHostApp = PmpHostApp {
-            host: Host::App(host),
-        }
-        .into();
+        let app: IMFPMPHostApp = PmpHostApp { host: Host::App(host) }.into();
         cdm.SetPMPHostApp(&app)
     }
 }
@@ -362,20 +247,13 @@ impl IMFPMPHostApp_Impl for PmpHostApp_Impl {
         }
     }
 
-    fn ActivateClassById(
-        &self,
-        id: &PCWSTR,
-        stream: Ref<IStream>,
-        riid: *const GUID,
-        ppv: *mut *mut core::ffi::c_void,
-    ) -> Result<()> {
+    fn ActivateClassById(&self, id: &PCWSTR, stream: Ref<IStream>, riid: *const GUID, ppv: *mut *mut core::ffi::c_void) -> Result<()> {
         // SAFETY: COM calls on live objects; `riid` and `ppv` come from the caller as the
         // interface contract defines them, and are passed through unchanged.
         unsafe {
             let host = match &self.host {
                 Host::App(h) => {
-                    let r =
-                        h.ActivateClassById::<_, _, windows::core::IUnknown>(*id, stream.as_ref())?;
+                    let r = h.ActivateClassById::<_, _, windows::core::IUnknown>(*id, stream.as_ref())?;
                     return r.query(riid, ppv).ok();
                 }
                 Host::Pmp(h) => h,
@@ -389,16 +267,13 @@ impl IMFPMPHostApp_Impl for PmpHostApp_Impl {
                 stream.Stat(&mut stat, STATFLAG(STATFLAG_NOOPEN.0 | STATFLAG_NONAME.0))?;
                 let mut blob = vec![0u8; stat.cbSize as usize];
                 let mut read = 0u32;
-                stream
-                    .Read(blob.as_mut_ptr().cast(), blob.len() as u32, Some(&mut read))
-                    .ok()?;
+                stream.Read(blob.as_mut_ptr().cast(), blob.len() as u32, Some(&mut read)).ok()?;
                 attrs.SetBlob(&GUID_OBJECT_STREAM, &blob[..read as usize])?;
             }
             let out = CreateStreamOnHGlobal(Default::default(), true)?;
             MFSerializeAttributesToStream(&attrs, 0, &out)?;
             out.Seek(0, STREAM_SEEK_SET, None)?;
-            let activate: IMFActivate =
-                host.CreateObjectByCLSID(&CLSID_EME_STORE_ACTIVATE, &out)?;
+            let activate: IMFActivate = host.CreateObjectByCLSID(&CLSID_EME_STORE_ACTIVATE, &out)?;
             let object: windows::core::IUnknown = activate.ActivateObject()?;
             object.query(riid, ppv).ok()
         }
@@ -420,13 +295,7 @@ struct Callbacks {
 }
 
 impl IMFContentDecryptionModuleSessionCallbacks_Impl for Callbacks_Impl {
-    fn KeyMessage(
-        &self,
-        kind: MF_MEDIAKEYSESSION_MESSAGETYPE,
-        message: *const u8,
-        size: u32,
-        _destination: &PCWSTR,
-    ) -> Result<()> {
+    fn KeyMessage(&self, kind: MF_MEDIAKEYSESSION_MESSAGETYPE, message: *const u8, size: u32, _destination: &PCWSTR) -> Result<()> {
         let bytes = if message.is_null() {
             Vec::new()
         } else {
@@ -450,10 +319,7 @@ impl IMFContentDecryptionModuleSessionCallbacks_Impl for Callbacks_Impl {
 }
 
 /// A new temporary session whose events go to `tx`.
-pub fn session(
-    cdm: &IMFContentDecryptionModule,
-    tx: Sender<SessionEvent>,
-) -> Result<IMFContentDecryptionModuleSession> {
+pub fn session(cdm: &IMFContentDecryptionModule, tx: Sender<SessionEvent>) -> Result<IMFContentDecryptionModuleSession> {
     let tx = std::sync::Mutex::new(tx);
     session_with(
         cdm,
@@ -476,9 +342,7 @@ pub fn session_with(
 }
 
 /// The session's keys: each key id (in the byte order the media carries it) and its EME status.
-pub fn key_statuses(
-    session: &IMFContentDecryptionModuleSession,
-) -> Result<Vec<([u8; 16], &'static str)>> {
+pub fn key_statuses(session: &IMFContentDecryptionModuleSession) -> Result<Vec<([u8; 16], &'static str)>> {
     let mut p: *mut MFMediaKeyStatus = std::ptr::null_mut();
     let mut n = 0u32;
     // SAFETY: the out array and each key id are CoTaskMem allocations this function frees.
@@ -534,23 +398,11 @@ mod abi {
         fn GetIids(&self, count: *mut u32, iids: *mut *mut GUID) -> windows::core::HRESULT;
         fn GetRuntimeClassName(&self, name: *mut *mut core::ffi::c_void) -> windows::core::HRESULT;
         fn GetTrustLevel(&self, level: *mut i32) -> windows::core::HRESULT;
-        fn ServiceRequested(
-            &self,
-            handler: *mut core::ffi::c_void,
-            token: *mut i64,
-        ) -> windows::core::HRESULT;
+        fn ServiceRequested(&self, handler: *mut core::ffi::c_void, token: *mut i64) -> windows::core::HRESULT;
         fn RemoveServiceRequested(&self, token: i64) -> windows::core::HRESULT;
-        fn RebootNeeded(
-            &self,
-            handler: *mut core::ffi::c_void,
-            token: *mut i64,
-        ) -> windows::core::HRESULT;
+        fn RebootNeeded(&self, handler: *mut core::ffi::c_void, token: *mut i64) -> windows::core::HRESULT;
         fn RemoveRebootNeeded(&self, token: i64) -> windows::core::HRESULT;
-        fn ComponentLoadFailed(
-            &self,
-            handler: *mut core::ffi::c_void,
-            token: *mut i64,
-        ) -> windows::core::HRESULT;
+        fn ComponentLoadFailed(&self, handler: *mut core::ffi::c_void, token: *mut i64) -> windows::core::HRESULT;
         fn RemoveComponentLoadFailed(&self, token: i64) -> windows::core::HRESULT;
         fn Properties(&self, value: *mut *mut core::ffi::c_void) -> windows::core::HRESULT;
     }
@@ -567,10 +419,7 @@ impl IMediaProtectionManagerAbi_Impl for ProtectionManager_Impl {
         }
         windows::Win32::Foundation::S_OK
     }
-    unsafe fn GetRuntimeClassName(
-        &self,
-        name: *mut *mut core::ffi::c_void,
-    ) -> windows::core::HRESULT {
+    unsafe fn GetRuntimeClassName(&self, name: *mut *mut core::ffi::c_void) -> windows::core::HRESULT {
         // SAFETY: an empty HSTRING is a null pointer.
         unsafe { *name = std::ptr::null_mut() };
         windows::Win32::Foundation::S_OK
@@ -580,11 +429,7 @@ impl IMediaProtectionManagerAbi_Impl for ProtectionManager_Impl {
         unsafe { *level = 0 };
         windows::Win32::Foundation::S_OK
     }
-    unsafe fn ServiceRequested(
-        &self,
-        _h: *mut core::ffi::c_void,
-        token: *mut i64,
-    ) -> windows::core::HRESULT {
+    unsafe fn ServiceRequested(&self, _h: *mut core::ffi::c_void, token: *mut i64) -> windows::core::HRESULT {
         // SAFETY: the caller's out pointer.
         unsafe { *token = 1 };
         windows::Win32::Foundation::S_OK
@@ -592,11 +437,7 @@ impl IMediaProtectionManagerAbi_Impl for ProtectionManager_Impl {
     unsafe fn RemoveServiceRequested(&self, _token: i64) -> windows::core::HRESULT {
         windows::Win32::Foundation::S_OK
     }
-    unsafe fn RebootNeeded(
-        &self,
-        _h: *mut core::ffi::c_void,
-        token: *mut i64,
-    ) -> windows::core::HRESULT {
+    unsafe fn RebootNeeded(&self, _h: *mut core::ffi::c_void, token: *mut i64) -> windows::core::HRESULT {
         // SAFETY: the caller's out pointer.
         unsafe { *token = 2 };
         windows::Win32::Foundation::S_OK
@@ -604,11 +445,7 @@ impl IMediaProtectionManagerAbi_Impl for ProtectionManager_Impl {
     unsafe fn RemoveRebootNeeded(&self, _token: i64) -> windows::core::HRESULT {
         windows::Win32::Foundation::S_OK
     }
-    unsafe fn ComponentLoadFailed(
-        &self,
-        _h: *mut core::ffi::c_void,
-        token: *mut i64,
-    ) -> windows::core::HRESULT {
+    unsafe fn ComponentLoadFailed(&self, _h: *mut core::ffi::c_void, token: *mut i64) -> windows::core::HRESULT {
         // SAFETY: the caller's out pointer.
         unsafe { *token = 3 };
         windows::Win32::Foundation::S_OK
@@ -617,10 +454,7 @@ impl IMediaProtectionManagerAbi_Impl for ProtectionManager_Impl {
         windows::Win32::Foundation::S_OK
     }
     unsafe fn Properties(&self, value: *mut *mut core::ffi::c_void) -> windows::core::HRESULT {
-        match self
-            .properties
-            .cast::<windows::Foundation::Collections::IPropertySet>()
-        {
+        match self.properties.cast::<windows::Foundation::Collections::IPropertySet>() {
             Ok(set) => {
                 // SAFETY: the caller's out pointer receives our reference.
                 unsafe { *value = set.into_raw() };
@@ -636,18 +470,11 @@ impl IMediaProtectionManagerAbi_Impl for ProtectionManager_Impl {
 pub fn protection_manager(cdm: &IMFContentDecryptionModule) -> Result<IMFContentProtectionManager> {
     let services: IMFGetService = cdm.cast()?;
     // SAFETY: GetService with the runtime class's default interface id.
-    let server: windows::Media::Protection::MediaProtectionPMPServer =
-        unsafe { services.GetService(&MF_CONTENTDECRYPTIONMODULE_SERVICE) }?;
+    let server: windows::Media::Protection::MediaProtectionPMPServer = unsafe { services.GetService(&MF_CONTENTDECRYPTIONMODULE_SERVICE) }?;
     let properties = windows::Foundation::Collections::PropertySet::new()?;
-    properties.Insert(
-        &HSTRING::from("Windows.Media.Protection.MediaProtectionPMPServer"),
-        &server.cast::<windows::core::IInspectable>()?,
-    )?;
-    Ok(ProtectionManager {
-        cdm: cdm.clone(),
-        properties,
-    }
-    .into())
+    properties
+        .Insert(&HSTRING::from("Windows.Media.Protection.MediaProtectionPMPServer"), &server.cast::<windows::core::IInspectable>()?)?;
+    Ok(ProtectionManager { cdm: cdm.clone(), properties }.into())
 }
 
 impl IMFContentProtectionManager_Impl for ProtectionManager_Impl {
@@ -740,18 +567,12 @@ pub fn protected_engine(
         MFCreateDXGIDeviceManager(&mut token, &mut manager)?;
         let manager = manager.ok_or_else(|| windows::core::Error::from(MF_E_NOT_AVAILABLE))?;
         manager.ResetDevice(&device, token)?;
-        let notify: IMFMediaEngineNotify = Notify {
-            tx: std::sync::Mutex::new(events),
-        }
-        .into();
+        let notify: IMFMediaEngineNotify = Notify { tx: std::sync::Mutex::new(events) }.into();
         let mut attrs = None;
         MFCreateAttributes(&mut attrs, 5)?;
         let attrs = attrs.ok_or_else(|| windows::core::Error::from(MF_E_NOT_AVAILABLE))?;
         attrs.SetUnknown(&MF_MEDIA_ENGINE_CALLBACK, &notify)?;
-        attrs.SetUINT32(
-            &MF_MEDIA_ENGINE_CONTENT_PROTECTION_FLAGS,
-            MF_MEDIA_ENGINE_ENABLE_PROTECTED_CONTENT.0 as u32,
-        )?;
+        attrs.SetUINT32(&MF_MEDIA_ENGINE_CONTENT_PROTECTION_FLAGS, MF_MEDIA_ENGINE_ENABLE_PROTECTED_CONTENT.0 as u32)?;
         attrs.SetUnknown(&MF_MEDIA_ENGINE_DXGI_MANAGER, &manager)?;
         if let Some(e) = extension {
             attrs.SetUnknown(&MF_MEDIA_ENGINE_EXTENSION, e)?;
@@ -764,13 +585,10 @@ pub fn protected_engine(
         if let Some(id) = &endpoint {
             attrs.SetString(&MF_AUDIO_RENDERER_ATTRIBUTE_ENDPOINT_ID, windows::core::PCWSTR(id.as_ptr()))?;
         }
-        let class: IMFMediaEngineClassFactory =
-            CoCreateInstance(&CLSID_MFMediaEngineClassFactory, None, CLSCTX_INPROC_SERVER)?;
+        let class: IMFMediaEngineClassFactory = CoCreateInstance(&CLSID_MFMediaEngineClassFactory, None, CLSCTX_INPROC_SERVER)?;
         let engine = class.CreateInstance(0, &attrs)?;
         let pm = protection_manager(cdm)?;
-        engine
-            .cast::<IMFMediaEngineProtectedContent>()?
-            .SetContentProtectionManager(&pm)?;
+        engine.cast::<IMFMediaEngineProtectedContent>()?.SetContentProtectionManager(&pm)?;
         let ex: IMFMediaEngineEx = engine.cast()?;
         // Windows 10 ignores the attribute above for protected audio, which then plays on the
         // default output; this call is what moves it. Older builds may not have the interface.
@@ -798,15 +616,10 @@ pub(crate) mod tests {
 
     /// Microsoft's public PlayReady test content and licence server.
     const TEST_MP4: &str = "https://test.playready.microsoft.com/media/profficialsite/tearsofsteel_1080p_60s_24fps.6000kbps.1920x1080.h264-8b.2ch.128kbps.aac.avsep.cenc.mp4";
-    pub(crate) const TEST_SERVER: &str =
-        "https://test.playready.microsoft.com/service/rightsmanager.asmx?cfg=(persist:false,sl:150)";
+    pub(crate) const TEST_SERVER: &str = "https://test.playready.microsoft.com/service/rightsmanager.asmx?cfg=(persist:false,sl:150)";
 
     pub(crate) fn curl(args: &[&str]) -> Vec<u8> {
-        let out = std::process::Command::new("curl.exe")
-            .args(["-s", "--fail"])
-            .args(args)
-            .output()
-            .expect("curl.exe runs");
+        let out = std::process::Command::new("curl.exe").args(["-s", "--fail"]).args(args).output().expect("curl.exe runs");
         assert!(out.status.success(), "curl {args:?}: {:?}", out.status);
         out.stdout
     }
@@ -837,13 +650,7 @@ pub(crate) mod tests {
     /// challenge in base64 (and the headers to send), or the bare challenge.
     pub(crate) fn challenge_of(msg: &[u8]) -> Vec<u8> {
         let text: String = if msg.len() > 2 && msg[1] == 0 {
-            String::from_utf16_lossy(
-                &msg.as_chunks::<2>()
-                    .0
-                    .iter()
-                    .map(|c| u16::from_le_bytes(*c))
-                    .collect::<Vec<_>>(),
-            )
+            String::from_utf16_lossy(&msg.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect::<Vec<_>>())
         } else {
             String::from_utf8_lossy(msg).into_owned()
         };
@@ -869,12 +676,8 @@ pub(crate) mod tests {
         let init = pssh_of_test_file();
         // SAFETY: test code calling the session with live data.
         unsafe { s.GenerateRequest(&HSTRING::from("cenc"), &init) }.expect("generateRequest");
-        let ev = rx
-            .recv_timeout(std::time::Duration::from_secs(30))
-            .expect("a message");
-        let SessionEvent::Message(kind, msg) = ev else {
-            panic!("{ev:?}")
-        };
+        let ev = rx.recv_timeout(std::time::Duration::from_secs(30)).expect("a message");
+        let SessionEvent::Message(kind, msg) = ev else { panic!("{ev:?}") };
         eprintln!("message {kind} {} bytes", msg.len());
         let dir = std::env::temp_dir().join("snowlark-playready-test-msg");
         std::fs::create_dir_all(&dir).unwrap();
@@ -896,9 +699,7 @@ pub(crate) mod tests {
         unsafe { s.Update(&licence) }.expect("update");
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while std::time::Instant::now() < deadline {
-            if let Ok(SessionEvent::KeysChanged) =
-                rx.recv_timeout(std::time::Duration::from_secs(1))
-            {
+            if let Ok(SessionEvent::KeysChanged) = rx.recv_timeout(std::time::Duration::from_secs(1)) {
                 let statuses = key_statuses(&s).unwrap();
                 eprintln!("keys {statuses:02x?}");
                 if statuses.iter().any(|k| k.1 == "usable") {
@@ -986,12 +787,7 @@ pub(crate) mod tests {
             }
             let class = windows::core::w!("SnowlarkPlayReadyTest");
             let instance = GetModuleHandleW(None).unwrap();
-            let wc = WNDCLASSW {
-                lpfnWndProc: Some(proc_),
-                hInstance: instance.into(),
-                lpszClassName: class,
-                ..Default::default()
-            };
+            let wc = WNDCLASSW { lpfnWndProc: Some(proc_), hInstance: instance.into(), lpszClassName: class, ..Default::default() };
             RegisterClassW(&wc);
             let hwnd = CreateWindowExW(
                 WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP,
@@ -1009,16 +805,13 @@ pub(crate) mod tests {
             )
             .unwrap();
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-            let engine = protected_engine(&cdm, tx, Some(&extension), Some(hwnd.0 as isize), None)
-                .expect("engine");
+            let engine = protected_engine(&cdm, tx, Some(&extension), Some(hwnd.0 as isize), None).expect("engine");
             let dcomp: IDCompositionDevice = DCompositionCreateDevice(None).unwrap();
             let target = dcomp.CreateTargetForHwnd(hwnd, true).unwrap();
             let visual = dcomp.CreateVisual().unwrap();
             target.SetRoot(&visual).unwrap();
             engine.SetMuted(true).unwrap();
-            engine
-                .SetSource(&BSTR::from(super::super::protected_source::URL))
-                .unwrap();
+            engine.SetSource(&BSTR::from(super::super::protected_source::URL)).unwrap();
             engine.Play().unwrap();
             let start = std::time::Instant::now();
             let mut surface_set = false;
@@ -1033,9 +826,7 @@ pub(crate) mod tests {
                         eprintln!("event {e} {p1:#x} {p2:#x}");
                     }
                     if e == 5 {
-                        let err = engine
-                            .GetError()
-                            .map(|e| (e.GetErrorCode(), e.GetExtendedErrorCode()));
+                        let err = engine.GetError().map(|e| (e.GetErrorCode(), e.GetExtendedErrorCode()));
                         eprintln!("error {err:?}");
                     }
                 }
@@ -1046,12 +837,7 @@ pub(crate) mod tests {
                             let surface = dcomp.CreateSurfaceFromHandle(handle).unwrap();
                             visual.SetContent(&surface).unwrap();
                             dcomp.Commit().unwrap();
-                            let rect = RECT {
-                                left: 0,
-                                top: 0,
-                                right: w,
-                                bottom: h,
-                            };
+                            let rect = RECT { left: 0, top: 0, right: w, bottom: h };
                             engine.UpdateVideoStream(None, Some(&rect), None).unwrap();
                             surface_set = true;
                         }
@@ -1065,18 +851,10 @@ pub(crate) mod tests {
                 std::thread::sleep(std::time::Duration::from_millis(15));
             }
             // Frames the engine's renderer presented: protected frames cannot be read back.
-            let stat = |id| {
-                engine
-                    .GetStatistics(id)
-                    .map(|v| v.Anonymous.Anonymous.Anonymous.ulVal)
-                    .unwrap_or(0)
-            };
+            let stat = |id| engine.GetStatistics(id).map(|v| v.Anonymous.Anonymous.Anonymous.ulVal).unwrap_or(0);
             let rendered = stat(MF_MEDIA_ENGINE_STATISTIC_FRAMES_RENDERED);
             let dropped = stat(MF_MEDIA_ENGINE_STATISTIC_FRAMES_DROPPED);
-            eprintln!(
-                "frames rendered {rendered} dropped {dropped} time {:.2}",
-                engine.GetCurrentTime()
-            );
+            eprintln!("frames rendered {rendered} dropped {dropped} time {:.2}", engine.GetCurrentTime());
             let _ = engine.Shutdown();
             let _ = DestroyWindow(hwnd);
             assert!(surface_set, "no composition surface");
@@ -1086,10 +864,7 @@ pub(crate) mod tests {
 
     /// The H.264 and AAC tracks of a fragmented, encrypted MP4 file into a source of ours, read
     /// by [`crate::fmp4::SampleReader`] in pieces as a `SourceBuffer` would get them.
-    fn demux_into_source(
-        path: &str,
-        cdm: &IMFContentDecryptionModule,
-    ) -> (IMFMediaSource, super::super::protected_source::Feed) {
+    fn demux_into_source(path: &str, cdm: &IMFContentDecryptionModule) -> (IMFMediaSource, super::super::protected_source::Feed) {
         use super::super::protected_source::*;
         use crate::fmp4::{Output, SampleReader};
         let bytes = std::fs::read(path).unwrap();
@@ -1099,24 +874,15 @@ pub(crate) mod tests {
             out.extend(reader.push(piece));
         }
         // Streams: each track with a codec Media Foundation is given, in track order.
-        let tracks: Vec<_> = reader
-            .tracks()
-            .iter()
-            .filter_map(|t| {
-                media_type(t).map(|m| (t.id, t.video, m.unwrap(), t.encryption.is_some()))
-            })
-            .collect();
+        let tracks: Vec<_> =
+            reader.tracks().iter().filter_map(|t| media_type(t).map(|m| (t.id, t.video, m.unwrap(), t.encryption.is_some()))).collect();
         for (id, video, _, protected) in &tracks {
             eprintln!("track {id} video {video} protected {protected}");
         }
         let trust = std::sync::Arc::new(Trust::new(cdm.clone()));
         let specs = tracks
             .iter()
-            .map(|(_, _, media_type, protected)| StreamSpec {
-                media_type: media_type.clone(),
-                protected: *protected,
-                default_key_id: None,
-            })
+            .map(|(_, _, media_type, protected)| StreamSpec { media_type: media_type.clone(), protected: *protected, default_key_id: None })
             .collect();
         let (source, feed) = create(specs, trust).unwrap();
         let mut counts = vec![0; tracks.len()];

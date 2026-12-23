@@ -22,29 +22,16 @@ pub fn register(conn: &Connection) -> Result<()> {
     unsafe {
         let db = conn.handle();
         let mut stmt: *mut ffi::sqlite3_stmt = ptr::null_mut();
-        let rc = ffi::sqlite3_prepare_v2(
-            db,
-            c"SELECT fts5(?1)".as_ptr(),
-            -1,
-            &mut stmt,
-            ptr::null_mut(),
-        );
+        let rc = ffi::sqlite3_prepare_v2(db, c"SELECT fts5(?1)".as_ptr(), -1, &mut stmt, ptr::null_mut());
         if rc != ffi::SQLITE_OK || stmt.is_null() {
             ffi::sqlite3_finalize(stmt);
             // Preparing is the first statement to read the schema, so a malformed database
             // surfaces here: keep SQLite's code so `Library::open` can recognise it.
             let err = rusqlite::Error::SqliteFailure(ffi::Error::new(rc), None);
-            return Err(anyhow::Error::new(err)
-                .context("preparing the FTS5 API probe (no FTS5 in this SQLite?)"));
+            return Err(anyhow::Error::new(err).context("preparing the FTS5 API probe (no FTS5 in this SQLite?)"));
         }
         let mut api: *mut ffi::fts5_api = ptr::null_mut();
-        let rc = ffi::sqlite3_bind_pointer(
-            stmt,
-            1,
-            (&mut api as *mut *mut ffi::fts5_api).cast::<c_void>(),
-            c"fts5_api_ptr".as_ptr(),
-            None,
-        );
+        let rc = ffi::sqlite3_bind_pointer(stmt, 1, (&mut api as *mut *mut ffi::fts5_api).cast::<c_void>(), c"fts5_api_ptr".as_ptr(), None);
         if rc == ffi::SQLITE_OK {
             ffi::sqlite3_step(stmt);
         }
@@ -77,8 +64,7 @@ unsafe extern "C" fn amrank(
     // SAFETY: SQLite passes a valid API table and context for the duration of the call.
     unsafe {
         let api = &*api;
-        let (Some(phrase_count), Some(first_column), Some(next_column)) =
-            (api.xPhraseCount, api.xPhraseFirstColumn, api.xPhraseNextColumn)
+        let (Some(phrase_count), Some(first_column), Some(next_column)) = (api.xPhraseCount, api.xPhraseFirstColumn, api.xPhraseNextColumn)
         else {
             ffi::sqlite3_result_error_code(ctx, ffi::SQLITE_MISUSE);
             return;

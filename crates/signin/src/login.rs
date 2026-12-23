@@ -18,8 +18,8 @@
 //! linked in statically and runs only from [`sign_in`].
 
 use crate::token::{clean_token, Secret};
-use blackwax_apple::TokenStatus;
 use anyhow::Result;
+use blackwax_apple::TokenStatus;
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -52,8 +52,9 @@ const NO_RUNTIME: &str =
 /// Asks Apple Music about a token (a fake in tests). It runs on a worker thread.
 pub(crate) type Validator = Arc<dyn Fn(&str) -> Result<TokenStatus> + Send + Sync>;
 
-/// How the sign-in ended.
+/// How the sign-in ended. The details are for the tests and debug output.
 #[derive(Debug)]
+#[allow(dead_code)]
 pub(crate) enum Outcome {
     /// The token was saved. `storefront` is the one Apple Music named; None when Apple Music was
     /// not asked (`--no-check`).
@@ -222,7 +223,12 @@ impl Config {
 /// Opens the sign-in window and waits until a token is saved, the user cancels or the window
 /// cannot go on. `check` asks Apple Music about a token (None saves it without asking); `save`
 /// stores it. Notes go to `out` (never the token). Runs a Windows message loop on this thread.
-pub(crate) fn sign_in(cfg: &Config, check: Option<Validator>, save: &mut dyn FnMut(&str) -> Result<()>, out: &mut dyn Write) -> Result<Outcome> {
+pub(crate) fn sign_in(
+    cfg: &Config,
+    check: Option<Validator>,
+    save: &mut dyn FnMut(&str) -> Result<()>,
+    out: &mut dyn Write,
+) -> Result<Outcome> {
     #[cfg(windows)]
     {
         window::sign_in(cfg, check, save, out)
@@ -236,11 +242,13 @@ pub(crate) fn sign_in(cfg: &Config, check: Option<Validator>, save: &mut dyn FnM
 
 #[cfg(windows)]
 mod window {
-    use super::{navigation_allowed, now, pick_token, runtime_problem, window_failed, window_stopped, AllowList, Config, Cookie, Outcome, Validator};
+    use super::{
+        navigation_allowed, now, pick_token, runtime_problem, window_failed, window_stopped, AllowList, Config, Cookie, Outcome, Validator,
+    };
     use super::{ANALYTICS_HOSTS, HEIGHT, TITLE, TOKEN_COOKIE, WIDTH};
     use crate::token::{scrub, Secret};
-    use blackwax_apple::TokenStatus;
     use anyhow::{anyhow, Result};
+    use blackwax_apple::TokenStatus;
     use std::cell::{Cell, RefCell};
     use std::collections::VecDeque;
     use std::ffi::c_void;
@@ -251,22 +259,22 @@ mod window {
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
     use webview2_com::Microsoft::Web::WebView2::Win32::{
-        CreateCoreWebView2EnvironmentWithOptions, GetAvailableCoreWebView2BrowserVersionString, ICoreWebView2, ICoreWebView2CookieList,
-        ICoreWebView2CookieManager, ICoreWebView2Controller, ICoreWebView2Environment, ICoreWebView2Environment5,
-        ICoreWebView2EnvironmentOptions, ICoreWebView2NewWindowRequestedEventArgs, ICoreWebView2Settings4, ICoreWebView2_2, ICoreWebView2_4,
-        COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC,
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
+        CreateCoreWebView2EnvironmentWithOptions, GetAvailableCoreWebView2BrowserVersionString, ICoreWebView2, ICoreWebView2Controller,
+        ICoreWebView2CookieList, ICoreWebView2CookieManager, ICoreWebView2Environment, ICoreWebView2Environment5,
+        ICoreWebView2EnvironmentOptions, ICoreWebView2NewWindowRequestedEventArgs, ICoreWebView2Settings4, ICoreWebView2_2,
+        ICoreWebView2_4, COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC,
+        COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
         COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
     };
     use webview2_com::{
         AcceleratorKeyPressedEventHandler, BrowserProcessExitedEventHandler, CoreWebView2EnvironmentOptions,
         CreateCoreWebView2ControllerCompletedHandler, CreateCoreWebView2EnvironmentCompletedHandler, DownloadStartingEventHandler,
-        GetCookiesCompletedHandler,
-        NavigationCompletedEventHandler, NavigationStartingEventHandler, NewWindowRequestedEventHandler, ProcessFailedEventHandler,
-        WebResourceRequestedEventHandler, WindowCloseRequestedEventHandler,
+        GetCookiesCompletedHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler, NewWindowRequestedEventHandler,
+        ProcessFailedEventHandler, WebResourceRequestedEventHandler, WindowCloseRequestedEventHandler,
     };
     use windows::core::{w, Interface, BOOL, HSTRING, PCWSTR, PWSTR};
-    use windows::Win32::Foundation::{E_FAIL, E_POINTER, ERROR_CLASS_ALREADY_EXISTS, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+    use windows::Win32::Foundation::{ERROR_CLASS_ALREADY_EXISTS, E_FAIL, E_POINTER, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, COLOR_WINDOW, HBRUSH, MONITORINFO, MONITOR_DEFAULTTOPRIMARY};
     use windows::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED};
     use windows::Win32::System::Console::{SetConsoleCtrlHandler, CTRL_BREAK_EVENT, CTRL_C_EVENT};
@@ -277,11 +285,11 @@ mod window {
         DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        BringWindowToTop, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetClientRect, GetForegroundWindow, GetMessageW,
-        GetWindowRect, GetWindowThreadProcessId, KillTimer, LoadCursorW, MsgWaitForMultipleObjects, PeekMessageW, PostMessageW,
-        RegisterClassExW, SetForegroundWindow, SetTimer, SetWindowPos, ShowWindow, TranslateMessage, IDC_ARROW, MSG, PM_REMOVE,
-        QS_ALLINPUT, SWP_NOACTIVATE, SWP_NOZORDER, SW_SHOWNORMAL, WINDOW_EX_STYLE, WM_APP, WM_CLOSE, WM_DPICHANGED, WM_KEYDOWN, WM_MOVE,
-        WM_SETFOCUS, WM_SIZE, WM_TIMER, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
+        BringWindowToTop, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetClientRect, GetForegroundWindow,
+        GetMessageW, GetWindowRect, GetWindowThreadProcessId, KillTimer, LoadCursorW, MsgWaitForMultipleObjects, PeekMessageW,
+        PostMessageW, RegisterClassExW, SetForegroundWindow, SetTimer, SetWindowPos, ShowWindow, TranslateMessage, IDC_ARROW, MSG,
+        PM_REMOVE, QS_ALLINPUT, SWP_NOACTIVATE, SWP_NOZORDER, SW_SHOWNORMAL, WINDOW_EX_STYLE, WM_APP, WM_CLOSE, WM_DPICHANGED, WM_KEYDOWN,
+        WM_MOVE, WM_SETFOCUS, WM_SIZE, WM_TIMER, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
     };
 
     /// The window class of the sign-in window and its popups.
@@ -362,7 +370,12 @@ mod window {
         CURRENT.with(|c| c.try_borrow().ok().and_then(|c| c.clone()))
     }
 
-    pub(super) fn sign_in(cfg: &Config, check: Option<Validator>, save: &mut dyn FnMut(&str) -> Result<()>, out: &mut dyn Write) -> Result<Outcome> {
+    pub(super) fn sign_in(
+        cfg: &Config,
+        check: Option<Validator>,
+        save: &mut dyn FnMut(&str) -> Result<()>,
+        out: &mut dyn Write,
+    ) -> Result<Outcome> {
         for var in WEBVIEW2_OVERRIDES {
             if std::env::var_os(var).is_some() {
                 std::env::remove_var(var);
@@ -434,7 +447,12 @@ mod window {
 
     /// Opens the window, runs it until the sign-in ends and closes it again, waiting (briefly)
     /// for its browser processes to exit so that the profile can be deleted.
-    fn open_and_run(cfg: &Config, check: Option<Validator>, save: &mut dyn FnMut(&str) -> Result<()>, out: &mut dyn Write) -> Result<Outcome> {
+    fn open_and_run(
+        cfg: &Config,
+        check: Option<Validator>,
+        save: &mut dyn FnMut(&str) -> Result<()>,
+        out: &mut dyn Write,
+    ) -> Result<Outcome> {
         let main = match register_class().and_then(|()| create_window(None, (WIDTH, HEIGHT))) {
             Ok(hwnd) => hwnd,
             Err(e) => return Ok(Outcome::Unavailable(window_failed(&e.message()))),
@@ -511,24 +529,26 @@ mod window {
                 match ev {
                     Ev::Poll if !checking => read_cookies(shared, cookies, &url, &host),
                     Ev::Poll => {}
-                    Ev::Cookies(Some(token)) if !checking && refused.as_ref().is_none_or(|r| r.as_str() != token.as_str()) => match &check {
-                        None => {
-                            save(token.as_str())?;
-                            return Ok(Outcome::Saved { storefront: None });
+                    Ev::Cookies(Some(token)) if !checking && refused.as_ref().is_none_or(|r| r.as_str() != token.as_str()) => {
+                        match &check {
+                            None => {
+                                save(token.as_str())?;
+                                return Ok(Outcome::Saved { storefront: None });
+                            }
+                            Some(check) => {
+                                checking = true;
+                                let _ = writeln!(out, "Signed in. Checking the token with Apple Music...");
+                                let _ = out.flush();
+                                let (check, tx, main) = (check.clone(), answers_tx.clone(), shared.main.0 as isize);
+                                std::thread::Builder::new().name("token-check".into()).spawn(move || {
+                                    let answer = check(token.as_str());
+                                    let _ = tx.send((token, answer));
+                                    // SAFETY: posting to a window that may be gone already is harmless.
+                                    let _ = unsafe { PostMessageW(Some(HWND(main as *mut c_void)), WM_CHECKED, WPARAM(0), LPARAM(0)) };
+                                })?;
+                            }
                         }
-                        Some(check) => {
-                            checking = true;
-                            let _ = writeln!(out, "Signed in. Checking the token with Apple Music...");
-                            let _ = out.flush();
-                            let (check, tx, main) = (check.clone(), answers_tx.clone(), shared.main.0 as isize);
-                            std::thread::Builder::new().name("token-check".into()).spawn(move || {
-                                let answer = check(token.as_str());
-                                let _ = tx.send((token, answer));
-                                // SAFETY: posting to a window that may be gone already is harmless.
-                                let _ = unsafe { PostMessageW(Some(HWND(main as *mut c_void)), WM_CHECKED, WPARAM(0), LPARAM(0)) };
-                            })?;
-                        }
-                    },
+                    }
                     Ev::Cookies(_) => {}
                     Ev::Close(hwnd) if hwnd == shared.main => return Ok(Outcome::Cancelled),
                     Ev::Close(hwnd) => close_popup(shared, hwnd),
@@ -673,7 +693,8 @@ mod window {
         CreateCoreWebView2EnvironmentCompletedHandler::wait_for_async_operation(
             Box::new(move |handler| {
                 // SAFETY: the strings and objects outlive the call.
-                unsafe { CreateCoreWebView2EnvironmentWithOptions(PCWSTR::null(), &folder, &options, &handler) }.map_err(webview2_com::Error::WindowsError)
+                unsafe { CreateCoreWebView2EnvironmentWithOptions(PCWSTR::null(), &folder, &options, &handler) }
+                    .map_err(webview2_com::Error::WindowsError)
             }),
             Box::new(move |result, env| {
                 let _ = tx.send(result.and_then(|()| env.ok_or_else(|| E_POINTER.into())));
@@ -725,7 +746,13 @@ mod window {
     /// Settings and event handlers of a WebView2 (the main window's, or a popup's): no developer
     /// tools, context menu, host objects or web messages; no password saving or autofill; no
     /// downloads; Apple's hosts only at the top level; Esc cancels; popups get windows of their own.
-    fn configure(shared: &Rc<Shared>, hwnd: HWND, controller: &ICoreWebView2Controller, webview: &ICoreWebView2, popup: bool) -> windows::core::Result<()> {
+    fn configure(
+        shared: &Rc<Shared>,
+        hwnd: HWND,
+        controller: &ICoreWebView2Controller,
+        webview: &ICoreWebView2,
+        popup: bool,
+    ) -> windows::core::Result<()> {
         let mut token = 0i64;
         // SAFETY: COM calls on live objects, on the thread that created them.
         unsafe {
@@ -765,7 +792,8 @@ mod window {
             )?;
             // Apple's analytics get an empty refusal; signing in does not need them.
             for host in ANALYTICS_HOSTS {
-                webview.AddWebResourceRequestedFilter(&HSTRING::from(format!("https://{host}/*")), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?;
+                webview
+                    .AddWebResourceRequestedFilter(&HSTRING::from(format!("https://{host}/*")), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?;
             }
             let s = shared.clone();
             webview.add_WebResourceRequested(
@@ -1395,7 +1423,8 @@ mod tests {
         // refuses it (a space at the very end); the good one comes last.
         let token = fake_token(800, 10);
         let bad = format!("{} x", fake_token(4094, 11));
-        let mut jar: Vec<Cookie> = (0..3_300).map(|i| cookie(TOKEN_COOKIE, &bad, if i % 2 == 0 { ".apple.com" } else { "music.apple.com" })).collect();
+        let mut jar: Vec<Cookie> =
+            (0..3_300).map(|i| cookie(TOKEN_COOKIE, &bad, if i % 2 == 0 { ".apple.com" } else { "music.apple.com" })).collect();
         jar.push(cookie(TOKEN_COOKIE, &token, ".music.apple.com"));
         // The longest URL Chromium takes: 2 MB.
         let long = format!("https://music.apple.com/?q={}", "a".repeat(2 * 1024 * 1024));
@@ -1553,8 +1582,8 @@ mod tests {
             assert!(took < BUDGET, "took {took:?}");
             assert!(sign_in_window().is_none(), "the window is gone");
             // The decoy (too short) never reached the validator; the token did, once.
-            assert_eq!(*asked.lock().unwrap(), [token.clone()]);
-            assert_eq!(saved, [token.clone()]);
+            assert_eq!(*asked.lock().unwrap(), std::slice::from_ref(&token));
+            assert_eq!(saved, std::slice::from_ref(&token));
             assert_eq!(std::fs::read_to_string(&token_file).unwrap(), token);
             let paths = site.paths();
             assert!(paths.iter().any(|p| p == "/popup"), "the popup opened: {paths:?}");

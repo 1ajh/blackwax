@@ -199,8 +199,8 @@ pub(crate) fn plain_text(html: &str) -> String {
     while let Some(i) = rest.find(['<', '&']) {
         out.push_str(&rest[..i]);
         let tail = &rest[i..];
-        if tail.starts_with('<') {
-            let opens_tag = tail[1..].chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '/' || c == '!');
+        if let Some(inner) = tail.strip_prefix('<') {
+            let opens_tag = inner.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '/' || c == '!');
             match tail.find('>') {
                 Some(end) if opens_tag => {
                     let tag = tail[1..end].trim().trim_end_matches('/').to_ascii_lowercase();
@@ -213,7 +213,7 @@ pub(crate) fn plain_text(html: &str) -> String {
                 }
                 _ => {
                     out.push('<');
-                    rest = &tail[1..];
+                    rest = inner;
                 }
             }
         } else {
@@ -308,8 +308,8 @@ fn group_shelves(g: &mut Value, parent: &str, depth: usize, out: &mut Vec<Shelf>
         return;
     }
     let title = title_of(g).unwrap_or_else(|| parent.to_string());
-    let is_recent = g.pointer("/attributes/kind").and_then(Value::as_str) == Some("recently-played")
-        || title.eq_ignore_ascii_case("recently played");
+    let is_recent =
+        g.pointer("/attributes/kind").and_then(Value::as_str) == Some("recently-played") || title.eq_ignore_ascii_case("recently played");
     let items = items_at(g, "/relationships/contents/data");
     if !items.is_empty() {
         if is_recent && recent.is_none() {
@@ -461,7 +461,9 @@ pub(crate) fn charts(body: &str) -> Result<Page> {
     let order: Vec<(String, String)> = v
         .pointer("/meta/results/order")
         .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(Value::as_str).filter_map(|s| s.split_once(':')).map(|(c, k)| (c.to_string(), k.to_string())).collect())
+        .map(|a| {
+            a.iter().filter_map(Value::as_str).filter_map(|s| s.split_once(':')).map(|(c, k)| (c.to_string(), k.to_string())).collect()
+        })
         .unwrap_or_default();
     let mut results = match v.get_mut("results").map(Value::take) {
         Some(Value::Object(m)) => m,
@@ -579,10 +581,8 @@ pub(crate) fn album_page(body: &str) -> Result<AlbumAnswer> {
     let tracks = take_array(d, "/relationships/tracks/data");
     let tracks: Vec<Song> = wire::items_from_value::<SongAttrs>(Some(Value::Array(tracks))).into_iter().filter_map(wire::song).collect();
     let notes = notes_of(d.get("attributes"));
-    let album = serde_json::from_value::<Res<AlbumAttrs>>(d.take())
-        .ok()
-        .and_then(wire::album)
-        .ok_or_else(|| anyhow!("no album in the answer"))?;
+    let album =
+        serde_json::from_value::<Res<AlbumAttrs>>(d.take()).ok().and_then(wire::album).ok_or_else(|| anyhow!("no album in the answer"))?;
     let year = album.year.map(|y| y.to_string());
     let subtitle = [Some(album.artist.clone()).filter(|a| !a.is_empty()), year].into_iter().flatten().collect::<Vec<_>>().join(" \u{b7} ");
     let page = Page { title: album.name.clone(), subtitle, notes, shelves };
@@ -709,13 +709,9 @@ pub(crate) fn credits(body: &str) -> Result<Vec<Credit>> {
 pub(crate) fn song_links(body: &str) -> Result<(Option<String>, Option<String>)> {
     let v = parse(body, "song")?;
     let first = |rel: &str, kind: &str| {
-        v.pointer(&format!("/data/0/relationships/{rel}/data"))
-            .and_then(Value::as_array)
-            .and_then(|a| {
-                a.iter()
-                    .filter(|x| x.get("type").and_then(Value::as_str).is_none_or(|t| t == kind))
-                    .find_map(|x| text(x.get("id")))
-            })
+        v.pointer(&format!("/data/0/relationships/{rel}/data")).and_then(Value::as_array).and_then(|a| {
+            a.iter().filter(|x| x.get("type").and_then(Value::as_str).is_none_or(|t| t == kind)).find_map(|x| text(x.get("id")))
+        })
     };
     Ok((first("artists", "artists"), first("albums", "albums")))
 }

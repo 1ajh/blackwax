@@ -78,7 +78,7 @@ fn collect<'scope, T: Send + 'scope>(
         (Some(total), Some(stride)) if total > stride => {
             // Pages 1..=n start at offsets stride, 2 * stride, ... below total.
             let n = (total - 1) / stride;
-            let planned = |offset: usize| offset % stride == 0 && (1..=n).contains(&(offset / stride));
+            let planned = |offset: usize| offset.is_multiple_of(stride) && (1..=n).contains(&(offset / stride));
             // Speculative pages are used only when the guess was the stride: then they are pages
             // 1 to 3 and the queue stays in page order, so every page before one that ends the
             // collection has been handed to a worker (and is fetched) by the time that page

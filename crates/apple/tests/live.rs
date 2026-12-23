@@ -130,13 +130,7 @@ fn live_catalog() {
     let t = Instant::now();
     let r = c.search("daft punk", 5).expect("search");
     within("search", t.elapsed(), Duration::from_secs(3));
-    println!(
-        "search: songs {}, albums {}, artists {}, playlists {}",
-        r.songs.len(),
-        r.albums.len(),
-        r.artists.len(),
-        r.playlists.len()
-    );
+    println!("search: songs {}, albums {}, artists {}, playlists {}", r.songs.len(), r.albums.len(), r.artists.len(), r.playlists.len());
     song_presence("search songs", &r.songs);
     println!(
         "search: albums with catalog_id {}, year {}, track_count {}, artwork {}; artists with catalog_id {}, artwork {}; playlists with catalog_id {}, curator {}, description {}",
@@ -159,7 +153,11 @@ fn live_catalog() {
     if let Some(p) = r.playlists.first() {
         let t = Instant::now();
         let tracks = c.playlist_tracks(p).expect("playlist_tracks (catalogue)");
-        within("playlist_tracks (catalogue playlist)", t.elapsed(), Duration::from_millis(3_000) * tracks.len().div_ceil(100).max(1) as u32);
+        within(
+            "playlist_tracks (catalogue playlist)",
+            t.elapsed(),
+            Duration::from_millis(3_000) * tracks.len().div_ceil(100).max(1) as u32,
+        );
         song_presence("catalogue playlist tracks", &tracks);
     }
 
@@ -243,7 +241,9 @@ fn live_wire_shapes() {
             if has_rep && !has_cat {
                 rep_only += 1;
                 if rep_only_ids.len() < 25 {
-                    if let Some(id) = p["reportingId"].as_str().map(str::to_string).or_else(|| p["reportingId"].as_u64().map(|x| x.to_string())) {
+                    if let Some(id) =
+                        p["reportingId"].as_str().map(str::to_string).or_else(|| p["reportingId"].as_u64().map(|x| x.to_string()))
+                    {
                         rep_only_ids.push(id);
                     }
                 }
@@ -279,9 +279,8 @@ fn live_wire_shapes() {
     }
 
     // Catalogue songs: is playParams always present on playable search, playlist and recent songs?
-    let v = c
-        .api_get(&format!("/v1/catalog/{sf}/search"), &[("term", "love"), ("types", "songs,playlists"), ("limit", "25")])
-        .expect("search");
+    let v =
+        c.api_get(&format!("/v1/catalog/{sf}/search"), &[("term", "love"), ("types", "songs,playlists"), ("limit", "25")]).expect("search");
     let songs = v["results"]["songs"]["data"].as_array().cloned().unwrap_or_default();
     let synced = songs.iter().filter(|s| s["attributes"]["hasTimeSyncedLyrics"] == true).count();
     println!(

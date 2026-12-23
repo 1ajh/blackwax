@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
-use blackwax_library::{fold, Album, LibrarySource, Playlist, Song};
 use anyhow::{bail, Result};
+use blackwax_library::{fold, Album, LibrarySource, Playlist, Song};
 
 /// Serializes the tests of one binary, so the budget measurements never share the CPU with a
 /// sibling test.
@@ -53,9 +53,7 @@ impl LibrarySource for FakeSource {
     }
 
     fn playlist_tracks(&self, playlist: &Playlist) -> Result<Vec<Song>> {
-        let Some(i) = self.playlists.iter().position(|p| {
-            p.library_id == playlist.library_id && p.catalog_id == playlist.catalog_id
-        }) else {
+        let Some(i) = self.playlists.iter().position(|p| p.library_id == playlist.library_id && p.catalog_id == playlist.catalog_id) else {
             bail!("unknown playlist {:?}", playlist.name);
         };
         if self.fail_on_playlist == Some(i) {
@@ -90,12 +88,7 @@ pub fn album(id: &str, name: &str, artist: &str, year: Option<u16>) -> Album {
 }
 
 pub fn playlist(id: &str, name: &str) -> Playlist {
-    Playlist {
-        library_id: Some(format!("p.{id}")),
-        name: name.to_string(),
-        can_edit: true,
-        ..Playlist::default()
-    }
+    Playlist { library_id: Some(format!("p.{id}")), name: name.to_string(), can_edit: true, ..Playlist::default() }
 }
 
 pub fn names(songs: &[Song]) -> Vec<&str> {
@@ -113,15 +106,8 @@ impl TempDb {
     pub fn new(tag: &str) -> TempDb {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.subsec_nanos())
-            .unwrap_or(0);
-        let dir = std::env::temp_dir().join(format!(
-            "blackwax-library-test-{}-{}-{n}-{nanos}",
-            tag,
-            std::process::id()
-        ));
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("blackwax-library-test-{}-{}-{n}-{nanos}", tag, std::process::id()));
         TempDb { path: dir.join("library.db") }
     }
 
@@ -185,35 +171,222 @@ impl Rng {
 // Synthetic library
 
 const COMMON: &[&str] = &[
-    "love", "you", "me", "my", "the", "in", "of", "to", "night", "heart", "baby", "girl", "boy",
-    "dance", "fire", "time", "dream", "light", "home", "world", "star", "blue", "day", "run",
-    "rain", "summer", "sun", "moon", "sky", "life", "way", "back", "down", "up", "go", "come",
-    "feel", "good", "bad", "true", "free", "wild", "young", "old", "little", "big", "high", "low",
-    "sweet", "crazy", "lonely", "golden", "broken", "forever", "never", "always", "again",
-    "tonight", "tomorrow", "yesterday", "money", "gold", "diamond", "river", "ocean", "sea",
-    "road", "city", "street", "town", "house", "door", "window", "ice", "snow", "storm",
-    "thunder", "lightning", "wind", "shadow", "ghost", "angel", "devil", "heaven", "paradise",
-    "kiss", "touch", "hold", "hand", "eyes", "face", "body", "soul", "mind", "head", "cry",
-    "smile", "tears", "laugh", "song", "music", "radio", "party", "club", "beat", "rhythm",
-    "rock", "roll", "blues", "jazz", "funk", "disco", "electric", "neon", "midnight", "morning",
-    "evening", "sunset", "sunrise", "september", "october", "december", "july", "california",
-    "london", "paris", "tokyo", "berlin", "wonder", "magic", "mystery", "secret", "story",
-    "letter", "promise", "memory", "echo", "silence", "voice", "word", "name", "king", "queen",
-    "prince", "lady", "man", "woman", "people", "friend", "lover", "stranger", "hero", "rebel",
-    "runaway", "highway", "train", "car", "flying", "falling", "rising", "burning", "dancing",
-    "running", "waiting", "dreaming", "thinking", "talking", "walking", "breaking", "shining",
-    "don't", "can't", "won't", "i'm", "it's", "we're", "rock'n'roll", "hip-hop", "r&b",
+    "love",
+    "you",
+    "me",
+    "my",
+    "the",
+    "in",
+    "of",
+    "to",
+    "night",
+    "heart",
+    "baby",
+    "girl",
+    "boy",
+    "dance",
+    "fire",
+    "time",
+    "dream",
+    "light",
+    "home",
+    "world",
+    "star",
+    "blue",
+    "day",
+    "run",
+    "rain",
+    "summer",
+    "sun",
+    "moon",
+    "sky",
+    "life",
+    "way",
+    "back",
+    "down",
+    "up",
+    "go",
+    "come",
+    "feel",
+    "good",
+    "bad",
+    "true",
+    "free",
+    "wild",
+    "young",
+    "old",
+    "little",
+    "big",
+    "high",
+    "low",
+    "sweet",
+    "crazy",
+    "lonely",
+    "golden",
+    "broken",
+    "forever",
+    "never",
+    "always",
+    "again",
+    "tonight",
+    "tomorrow",
+    "yesterday",
+    "money",
+    "gold",
+    "diamond",
+    "river",
+    "ocean",
+    "sea",
+    "road",
+    "city",
+    "street",
+    "town",
+    "house",
+    "door",
+    "window",
+    "ice",
+    "snow",
+    "storm",
+    "thunder",
+    "lightning",
+    "wind",
+    "shadow",
+    "ghost",
+    "angel",
+    "devil",
+    "heaven",
+    "paradise",
+    "kiss",
+    "touch",
+    "hold",
+    "hand",
+    "eyes",
+    "face",
+    "body",
+    "soul",
+    "mind",
+    "head",
+    "cry",
+    "smile",
+    "tears",
+    "laugh",
+    "song",
+    "music",
+    "radio",
+    "party",
+    "club",
+    "beat",
+    "rhythm",
+    "rock",
+    "roll",
+    "blues",
+    "jazz",
+    "funk",
+    "disco",
+    "electric",
+    "neon",
+    "midnight",
+    "morning",
+    "evening",
+    "sunset",
+    "sunrise",
+    "september",
+    "october",
+    "december",
+    "july",
+    "california",
+    "london",
+    "paris",
+    "tokyo",
+    "berlin",
+    "wonder",
+    "magic",
+    "mystery",
+    "secret",
+    "story",
+    "letter",
+    "promise",
+    "memory",
+    "echo",
+    "silence",
+    "voice",
+    "word",
+    "name",
+    "king",
+    "queen",
+    "prince",
+    "lady",
+    "man",
+    "woman",
+    "people",
+    "friend",
+    "lover",
+    "stranger",
+    "hero",
+    "rebel",
+    "runaway",
+    "highway",
+    "train",
+    "car",
+    "flying",
+    "falling",
+    "rising",
+    "burning",
+    "dancing",
+    "running",
+    "waiting",
+    "dreaming",
+    "thinking",
+    "talking",
+    "walking",
+    "breaking",
+    "shining",
+    "don't",
+    "can't",
+    "won't",
+    "i'm",
+    "it's",
+    "we're",
+    "rock'n'roll",
+    "hip-hop",
+    "r&b",
 ];
 
 const ACCENTED: &[&str] = &[
-    "Beyonc\u{e9}", "Bj\u{f6}rk", "Mot\u{f6}rhead", "Sigur R\u{f3}s", "C\u{e9}line", "Ros\u{e9}",
-    "Am\u{e9}lie", "Se\u{f1}orita", "Caf\u{e9}", "D\u{e9}j\u{e0} Vu", "Na\u{ef}ve", "S\u{e3}o Paulo",
-    "Z\u{fc}rich", "\u{c5}ngstr\u{f6}m", "Dvo\u{159}\u{e1}k", "\u{141}\u{f3}d\u{17a}",
+    "Beyonc\u{e9}",
+    "Bj\u{f6}rk",
+    "Mot\u{f6}rhead",
+    "Sigur R\u{f3}s",
+    "C\u{e9}line",
+    "Ros\u{e9}",
+    "Am\u{e9}lie",
+    "Se\u{f1}orita",
+    "Caf\u{e9}",
+    "D\u{e9}j\u{e0} Vu",
+    "Na\u{ef}ve",
+    "S\u{e3}o Paulo",
+    "Z\u{fc}rich",
+    "\u{c5}ngstr\u{f6}m",
+    "Dvo\u{159}\u{e1}k",
+    "\u{141}\u{f3}d\u{17a}",
 ];
 
 const GENRES: &[&str] = &[
-    "Pop", "Rock", "Alternative", "Hip-Hop/Rap", "R&B/Soul", "Electronic", "Dance", "Jazz",
-    "Classical", "Country", "Indie Pop", "Metal", "Soundtrack", "K-Pop", "Latin",
+    "Pop",
+    "Rock",
+    "Alternative",
+    "Hip-Hop/Rap",
+    "R&B/Soul",
+    "Electronic",
+    "Dance",
+    "Jazz",
+    "Classical",
+    "Country",
+    "Indie Pop",
+    "Metal",
+    "Soundtrack",
+    "K-Pop",
+    "Latin",
 ];
 
 fn title_case(word: &str) -> String {
@@ -226,9 +399,8 @@ fn title_case(word: &str) -> String {
 
 fn vocabulary(rng: &mut Rng) -> Vec<String> {
     const ONSETS: &[&str] = &[
-        "b", "c", "d", "f", "g", "h", "j", "k", "l", "m", "n", "p", "r", "s", "t", "v", "w", "z",
-        "br", "cr", "dr", "fl", "gr", "kr", "pl", "pr", "sh", "sk", "sl", "st", "str", "th", "tr",
-        "",
+        "b", "c", "d", "f", "g", "h", "j", "k", "l", "m", "n", "p", "r", "s", "t", "v", "w", "z", "br", "cr", "dr", "fl", "gr", "kr", "pl",
+        "pr", "sh", "sk", "sl", "st", "str", "th", "tr", "",
     ];
     const VOWELS: &[&str] = &["a", "e", "i", "o", "u", "ai", "ea", "ou", "oo", "y"];
     const CODAS: &[&str] = &["", "", "n", "r", "s", "l", "m", "x", "nd", "st", "ck"];
@@ -306,11 +478,7 @@ pub fn big_library(seed: u64) -> BigLibrary {
 
     let mut artists: Vec<String> = Vec::with_capacity(ARTISTS);
     for i in 0..ARTISTS {
-        let mut name = if i < ACCENTED.len() {
-            ACCENTED[i].to_string()
-        } else {
-            phrase(&mut rng, &words, 1, 3)
-        };
+        let mut name = ACCENTED.get(i).map_or_else(|| phrase(&mut rng, &words, 1, 3), |a| a.to_string());
         if rng.chance(8) {
             name = format!("The {name}");
         }
@@ -353,16 +521,12 @@ pub fn big_library(seed: u64) -> BigLibrary {
         if rng.chance(3) {
             name.push_str(" - Remastered 2011");
         }
-        let two_discs = a % 10 == 0 && track > 6;
+        let two_discs = a.is_multiple_of(10) && track > 6;
         songs.push(Song {
             catalog_id: if rng.chance(95) { Some(format!("{}", 1_500_000_000 + i)) } else { None },
             library_id: Some(format!("i.{i:08X}")),
             name,
-            artist: if rng.chance(7) {
-                format!("{} & {}", album.artist, rng.skewed(&artists))
-            } else {
-                album.artist.clone()
-            },
+            artist: if rng.chance(7) { format!("{} & {}", album.artist, rng.skewed(&artists)) } else { album.artist.clone() },
             album: album.name.clone(),
             album_artist: if rng.chance(70) { Some(album.artist.clone()) } else { None },
             duration_ms: rng.range(90_000, 420_000) as u32,
@@ -416,11 +580,7 @@ pub fn big_library(seed: u64) -> BigLibrary {
     }
     tracks.push(big);
 
-    BigLibrary {
-        source: FakeSource { songs, albums, playlists, tracks, fail_on_playlist: None },
-        big_playlist,
-        words,
-    }
+    BigLibrary { source: FakeSource { songs, albums, playlists, tracks, fail_on_playlist: None }, big_playlist, words }
 }
 
 /// 200 varied queries: 1 to 3 terms, each a 1 to 6 letter prefix. Most are built from one
@@ -475,8 +635,7 @@ pub fn queries(lib: &BigLibrary, count: usize, seed: u64) -> Vec<String> {
 /// letters, except single letters and the contraction endings `ll`, `re` and `ve`.
 pub fn index_tokens(field: &str) -> Vec<String> {
     let folded = fold(field);
-    let mut tokens: Vec<String> =
-        folded.split(' ').filter(|t| !t.is_empty()).map(str::to_string).collect();
+    let mut tokens: Vec<String> = folded.split(' ').filter(|t| !t.is_empty()).map(str::to_string).collect();
     for word in field.split_whitespace() {
         let f = fold(word);
         if f.contains(' ') {
@@ -536,9 +695,7 @@ impl Reference {
         'songs: for (i, (fields, ..)) in self.rows.iter().enumerate() {
             let mut score = 0u32;
             for term in &terms {
-                let best = fields
-                    .iter()
-                    .position(|tokens| tokens.iter().any(|tok| tok.starts_with(term)));
+                let best = fields.iter().position(|tokens| tokens.iter().any(|tok| tok.starts_with(term)));
                 match best {
                     Some(col) => score += col as u32,
                     None => continue 'songs,

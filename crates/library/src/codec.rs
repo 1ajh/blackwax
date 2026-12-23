@@ -203,16 +203,11 @@ impl Reader<'_> {
     #[inline]
     fn string(&mut self) -> Result<String> {
         let len = self.varint()?;
-        let end = usize::try_from(len)
-            .ok()
-            .and_then(|len| self.pos.checked_add(len))
-            .filter(|&end| end <= self.buf.len());
+        let end = usize::try_from(len).ok().and_then(|len| self.pos.checked_add(len)).filter(|&end| end <= self.buf.len());
         let Some(end) = end else {
             bail!("string runs past the end of the playlist blob");
         };
-        let s = std::str::from_utf8(&self.buf[self.pos..end])
-            .context("invalid UTF-8 in playlist blob")?
-            .to_owned();
+        let s = std::str::from_utf8(&self.buf[self.pos..end]).context("invalid UTF-8 in playlist blob")?.to_owned();
         self.pos = end;
         Ok(s)
     }
@@ -297,9 +292,8 @@ mod tests {
     #[test]
     fn largest_playlist_encodes_and_decodes_within_budget() {
         // 20,000 tracks, four times the biggest playlist the budgets name.
-        let songs: Vec<Song> = (0..20_000)
-            .map(|i| Song { name: format!("Song {i}"), library_id: Some(format!("i.{i:08X}")), ..full() })
-            .collect();
+        let songs: Vec<Song> =
+            (0..20_000).map(|i| Song { name: format!("Song {i}"), library_id: Some(format!("i.{i:08X}")), ..full() }).collect();
         let mut blob = Vec::new();
         let t = Instant::now();
         encode(&songs, &mut blob);

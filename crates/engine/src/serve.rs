@@ -31,8 +31,8 @@ use crate::fatal::{fatal_of, forget_dev_token, playready_unavailable, start_clie
 use crate::meter;
 use crate::outbox::Outbox;
 use crate::player::{is_no_license, load_seed, prepare, retire, save_seed, Prepared, Track, TrackEvent, Waker};
-use blackwax_protocol::{decode, Command, Event};
 use anyhow::Result;
+use blackwax_protocol::{decode, Command, Event};
 use std::collections::{HashMap, HashSet};
 use std::io::BufRead;
 use std::sync::mpsc;
@@ -240,9 +240,7 @@ pub fn serve() -> Result<()> {
     };
     // Warm from the seed at once: no network, no license, side by side with the Apple client.
     let mut warm_track: Option<Track> = load_seed(&drm).and_then(|p| {
-        Track::start(None, &drm, p, 0.0, 0.0, true, Some(waker.clone()))
-            .map_err(|e| eprintln!("seed warm-up failed to start: {e:#}"))
-            .ok()
+        Track::start(None, &drm, p, 0.0, 0.0, true, Some(waker.clone())).map_err(|e| eprintln!("seed warm-up failed to start: {e:#}")).ok()
     });
     let mut warming: Option<(String, Instant)> = warm_track.as_ref().map(|_| ("seed".to_string(), Instant::now()));
     let client = match client.join().map_err(|_| anyhow::anyhow!("the Apple client thread panicked"))? {
@@ -262,9 +260,7 @@ pub fn serve() -> Result<()> {
     let position_every = Duration::from_millis(
         std::env::var("BLACKWAX_POSITION_MS").ok().and_then(|s| s.parse().ok()).unwrap_or(POSITION_EVERY_DEFAULT_MS).max(5),
     );
-    let idle_limit = Duration::from_secs(
-        std::env::var("BLACKWAX_ENGINE_IDLE_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(60),
-    );
+    let idle_limit = Duration::from_secs(std::env::var("BLACKWAX_ENGINE_IDLE_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(60));
     {
         let tx = tx.clone();
         std::thread::Builder::new().name("stdin".into()).spawn(move || {
@@ -336,14 +332,9 @@ pub fn serve() -> Result<()> {
             now,
             playing,
             next_position,
-            pending
-                .as_ref()
-                .map(|p| waits_for_speakers(prepared.contains_key(&p.catalog_id), inflight.contains(&p.catalog_id))),
+            pending.as_ref().map(|p| waits_for_speakers(prepared.contains_key(&p.catalog_id), inflight.contains(&p.catalog_id))),
             last_device_check,
-            wanted_since
-                .iter()
-                .filter(|(id, _)| !prepared.contains_key(*id) && !inflight.contains(*id))
-                .map(|(_, since)| *since + DWELL),
+            wanted_since.iter().filter(|(id, _)| !prepared.contains_key(*id) && !inflight.contains(*id)).map(|(_, since)| *since + DWELL),
             warming.as_ref().map(|(_, asked)| *asked),
             busy,
             last_active + idle_limit,
@@ -396,9 +387,8 @@ pub fn serve() -> Result<()> {
                                 retire(w);
                             }
                         }
-                        let just_advanced = auto_advanced
-                            .as_ref()
-                            .is_some_and(|(id, at)| id == &catalog_id && at.elapsed() < AUTO_ADVANCE_GRACE);
+                        let just_advanced =
+                            auto_advanced.as_ref().is_some_and(|(id, at)| id == &catalog_id && at.elapsed() < AUTO_ADVANCE_GRACE);
                         let is_current = track.as_ref().is_some_and(|t| t.catalog_id == catalog_id);
                         if just_advanced && is_current && position < 1.0 {
                             // The TUI's auto-advance for the track we already started: keep it,
@@ -407,7 +397,11 @@ pub fn serve() -> Result<()> {
                             auto_advanced = None;
                             if let Some(t) = track.as_mut().filter(|t| !t.is_playing()) {
                                 if let Err(e) = t.resume() {
-                                    out.emit(Event::Error { catalog_id: Some(t.catalog_id.clone()), message: format!("resume: {e:#}"), fatal: false });
+                                    out.emit(Event::Error {
+                                        catalog_id: Some(t.catalog_id.clone()),
+                                        message: format!("resume: {e:#}"),
+                                        fatal: false,
+                                    });
                                 }
                             }
                         } else if next.as_ref().is_some_and(|n| n.catalog_id == catalog_id) && position < 1.0 {
@@ -453,21 +447,33 @@ pub fn serve() -> Result<()> {
                         if let Some(t) = track.as_mut() {
                             match t.pause() {
                                 Ok(()) => out.emit(Event::Paused { catalog_id: t.catalog_id.clone(), position: t.position() }),
-                                Err(e) => out.emit(Event::Error { catalog_id: Some(t.catalog_id.clone()), message: format!("pause: {e:#}"), fatal: false }),
+                                Err(e) => out.emit(Event::Error {
+                                    catalog_id: Some(t.catalog_id.clone()),
+                                    message: format!("pause: {e:#}"),
+                                    fatal: false,
+                                }),
                             }
                         }
                     }
                     Command::Resume => {
                         if let Some(t) = track.as_mut() {
                             if let Err(e) = t.resume() {
-                                out.emit(Event::Error { catalog_id: Some(t.catalog_id.clone()), message: format!("resume: {e:#}"), fatal: false });
+                                out.emit(Event::Error {
+                                    catalog_id: Some(t.catalog_id.clone()),
+                                    message: format!("resume: {e:#}"),
+                                    fatal: false,
+                                });
                             }
                         }
                     }
                     Command::Seek { position } => {
                         if let Some(t) = track.as_ref() {
                             if let Err(e) = t.seek(position) {
-                                out.emit(Event::Error { catalog_id: Some(t.catalog_id.clone()), message: format!("seek: {e:#}"), fatal: false });
+                                out.emit(Event::Error {
+                                    catalog_id: Some(t.catalog_id.clone()),
+                                    message: format!("seek: {e:#}"),
+                                    fatal: false,
+                                });
                             }
                         }
                     }
@@ -541,7 +547,7 @@ pub fn serve() -> Result<()> {
                         failed.remove(&id);
                         save_seed(&p);
                         eprintln!("prepared {id}: lookup {} ms, license {} ms, bytes {} ms", p.lookup_ms, p.license_ms, p.bytes_ms);
-                        if !pending.as_ref().is_some_and(|q| q.catalog_id == id) {
+                        if pending.as_ref().is_none_or(|q| q.catalog_id != id) {
                             out.emit(Event::Prefetched { catalog_id: id.clone() });
                         }
                         prepared.insert(id, p);
@@ -601,19 +607,17 @@ pub fn serve() -> Result<()> {
                     // The seed (no license by design) reaches PLAYING and then stops at
                     // decryption with 0x8004B896: either way the protected path is set up, and a
                     // Warm the app asked for meanwhile is answered under its own song.
-                    TrackEvent::Playing { .. } => {
-                        if !warm {
-                            warm = true;
-                            if let Some((id, asked)) = warming.take() {
-                                let ms = asked.elapsed().as_millis() as u64;
-                                if id == "seed" {
-                                    eprintln!("seed warm-up done in {ms} ms");
-                                    if let Some(app_id) = warm_asked.take() {
-                                        out.emit(Event::Warmed { catalog_id: app_id, ms });
-                                    }
-                                } else {
-                                    out.emit(Event::Warmed { catalog_id: id, ms });
+                    TrackEvent::Playing { .. } if !warm => {
+                        warm = true;
+                        if let Some((id, asked)) = warming.take() {
+                            let ms = asked.elapsed().as_millis() as u64;
+                            if id == "seed" {
+                                eprintln!("seed warm-up done in {ms} ms");
+                                if let Some(app_id) = warm_asked.take() {
+                                    out.emit(Event::Warmed { catalog_id: app_id, ms });
                                 }
+                            } else {
+                                out.emit(Event::Warmed { catalog_id: id, ms });
                             }
                         }
                     }
@@ -671,10 +675,10 @@ pub fn serve() -> Result<()> {
                     TrackEvent::Playing { first } => {
                         warm = true;
                         out.emit(Event::Playing {
-                        catalog_id: t.catalog_id.clone(),
-                        position: t.position(),
-                        duration: t.duration,
-                        first_audio_ms: first.then(|| play_asked.elapsed().as_millis() as u64),
+                            catalog_id: t.catalog_id.clone(),
+                            position: t.position(),
+                            duration: t.duration,
+                            first_audio_ms: first.then(|| play_asked.elapsed().as_millis() as u64),
                         })
                     }
                     TrackEvent::Paused => {}
@@ -733,9 +737,7 @@ pub fn serve() -> Result<()> {
         // Keep the wanted set warm, a few at a time, and drop stale preparations.
         prepared.retain(|id, p| {
             p.prepared_at.elapsed() < PREPARED_TTL
-                && (wanted.contains(id)
-                    || pending.as_ref().is_some_and(|q| &q.catalog_id == id)
-                    || p.prepared_at.elapsed() < KEEP_UNWANTED)
+                && (wanted.contains(id) || pending.as_ref().is_some_and(|q| &q.catalog_id == id) || p.prepared_at.elapsed() < KEEP_UNWANTED)
         });
         if prepared.len() > KEEP_PREPARED {
             let mut by_age: Vec<(String, Instant)> = prepared.iter().map(|(k, v)| (k.clone(), v.prepared_at)).collect();
@@ -780,9 +782,9 @@ pub fn serve() -> Result<()> {
                 Instant::now(),
                 MAX_PREFETCH_WORKERS,
             )
-                .into_iter()
-                .cloned()
-                .collect()
+            .into_iter()
+            .cloned()
+            .collect()
         };
         for id in start {
             inflight.insert(id.clone());
@@ -851,19 +853,10 @@ mod tests {
     fn prepared_inflight_and_live_ids_are_skipped_and_the_worker_cap_holds() {
         let wanted = ids(&["a", "b", "c", "d", "e"]);
         let inflight: HashSet<String> = ["b".to_string()].into();
-        let picked: Vec<String> = to_prefetch(
-            &wanted,
-            |_| true,
-            |id| id == "a",
-            &inflight,
-            &["c"],
-            &HashMap::new(),
-            Instant::now(),
-            3,
-        )
-        .into_iter()
-        .cloned()
-        .collect();
+        let picked: Vec<String> = to_prefetch(&wanted, |_| true, |id| id == "a", &inflight, &["c"], &HashMap::new(), Instant::now(), 3)
+            .into_iter()
+            .cloned()
+            .collect();
         // 3 workers, 1 busy: two slots, filled in order with the ids that still need work.
         assert_eq!(picked, ids(&["d", "e"]));
         let full: HashSet<String> = ["x", "y", "z"].iter().map(|s| s.to_string()).collect();
@@ -908,7 +901,17 @@ mod tests {
         let playing = Timers::at(now, true, ms(250), None, now, std::iter::empty(), None, true, now);
         assert_eq!(playing.earliest(), Some(ms(250)));
         // Only dwells still running count (one already over waits for a free worker instead).
-        let dwells = Timers::at(now, false, now, None, now, [ms(390), ms(120), now - Duration::from_millis(5)].into_iter(), None, false, ms(600_000));
+        let dwells = Timers::at(
+            now,
+            false,
+            now,
+            None,
+            now,
+            [ms(390), ms(120), now - Duration::from_millis(5)].into_iter(),
+            None,
+            false,
+            ms(600_000),
+        );
         assert_eq!(dwells.earliest(), Some(ms(120)));
         let since = now - Duration::from_secs(10);
         let warming = Timers::at(now, false, now, None, now, std::iter::empty(), Some(since), true, now);
@@ -961,17 +964,8 @@ mod tests {
         let t = Instant::now();
         let mut picked = 0;
         for _ in 0..10_000 {
-            let timers = Timers::at(
-                now,
-                false,
-                now,
-                None,
-                now,
-                since.values().map(|s| *s + DWELL),
-                None,
-                false,
-                now + Duration::from_secs(600),
-            );
+            let timers =
+                Timers::at(now, false, now, None, now, since.values().map(|s| *s + DWELL), None, false, now + Duration::from_secs(600));
             assert_eq!(timers.earliest(), Some(now + DWELL));
             picked += to_prefetch(&wanted, |_| true, |_| false, &inflight, &[], &failed, now, MAX_PREFETCH_WORKERS).len();
         }

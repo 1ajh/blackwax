@@ -99,7 +99,9 @@ fn row(line: &Line) -> Row {
         Line::Song(s) => s,
         Line::Album(a) => return other(1, &a.name, &a.artist, a.year.map(|y| y.to_string()).unwrap_or_default()),
         Line::Artist(a, n) => return other(2, &a.name, "", songs(*n)),
-        Line::Playlist(p) => return other(3, &p.name, p.curator.as_deref().unwrap_or_default(), songs(p.track_count.unwrap_or(0) as usize)),
+        Line::Playlist(p) => {
+            return other(3, &p.name, p.curator.as_deref().unwrap_or_default(), songs(p.track_count.unwrap_or(0) as usize))
+        }
         Line::Heading(h) => return other(4, h, "", String::new()),
     };
     Row {

@@ -19,8 +19,8 @@
 //! its exit ([`EXIT_LIMIT`]). The watchdog sleeps without a deadline while nothing is due, so an
 //! idle engine costs no wake-ups.
 
-use blackwax_protocol::{Command, Event};
 use anyhow::{Context, Result};
+use blackwax_protocol::{Command, Event};
 use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::fs::OpenOptions;
@@ -199,10 +199,7 @@ struct WatchState {
 
 impl WatchState {
     fn due(&self) -> Option<Instant> {
-        [self.answer_due, self.play_due.as_ref().map(|(at, _)| *at), self.position_due, self.exit_due]
-            .into_iter()
-            .flatten()
-            .min()
+        [self.answer_due, self.play_due.as_ref().map(|(at, _)| *at), self.position_due, self.exit_due].into_iter().flatten().min()
     }
 
     /// Whether an event about `id` (None: about the engine itself) answers the Play due.
@@ -793,11 +790,13 @@ pub(crate) fn tie_to_this_process(child: &std::process::Child) {
     let job = JOB.get_or_init(|| {
         // SAFETY: creating an unnamed job and setting its limits; the handle is kept for good.
         unsafe {
-            let job = CreateJobObjectW(None, windows::core::PCWSTR::null()).inspect_err(|e| {
-                if std::env::var_os("BLACKWAX_JOB_DEBUG").is_some() {
-                    eprintln!("creating the job: {e:?}");
-                }
-            }).ok()?;
+            let job = CreateJobObjectW(None, windows::core::PCWSTR::null())
+                .inspect_err(|e| {
+                    if std::env::var_os("BLACKWAX_JOB_DEBUG").is_some() {
+                        eprintln!("creating the job: {e:?}");
+                    }
+                })
+                .ok()?;
             let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
             info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
             SetInformationJobObject(
@@ -961,17 +960,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("blackwax-engine-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let script = dir.join("events.jsonl");
-        std::fs::write(
-            &script,
-            "{\"event\":\"ready\",\"startup_ms\":5}\n{\"event\":\"ended\",\"catalog_id\":\"7\"}\n",
-        )
-        .unwrap();
+        std::fs::write(&script, "{\"event\":\"ready\",\"startup_ms\":5}\n{\"event\":\"ended\",\"catalog_id\":\"7\"}\n").unwrap();
         let log = dir.join("engine.log");
-        let mut e = ProcessEngine::with_command(
-            "cmd",
-            vec!["/C".into(), "type".into(), script.clone().into_os_string()],
-            Some(log.clone()),
-        );
+        let mut e =
+            ProcessEngine::with_command("cmd", vec!["/C".into(), "type".into(), script.clone().into_os_string()], Some(log.clone()));
         let wakes = channel_waker(&mut e);
         e.send(Command::SetVolume { volume: 0.3 }).unwrap();
 
@@ -1220,12 +1212,7 @@ mod tests {
 
     /// Every event until one `stop` matches (included), waiting at most `limit`, with the time
     /// each was taken.
-    fn events_until(
-        e: &mut ProcessEngine,
-        wakes: &Receiver<()>,
-        limit: Duration,
-        stop: impl Fn(&Event) -> bool,
-    ) -> Vec<(Event, Instant)> {
+    fn events_until(e: &mut ProcessEngine, wakes: &Receiver<()>, limit: Duration, stop: impl Fn(&Event) -> bool) -> Vec<(Event, Instant)> {
         let mut got: Vec<(Event, Instant)> = Vec::new();
         let deadline = Instant::now() + limit;
         while !got.last().is_some_and(|(ev, _)| stop(ev)) {

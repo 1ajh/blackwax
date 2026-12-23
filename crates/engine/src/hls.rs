@@ -56,11 +56,7 @@ impl MediaPlaylist {
 fn attr(line: &str, name: &str) -> Option<String> {
     let at = line.find(&format!("{name}="))? + name.len() + 1;
     let rest = &line[at..];
-    Some(if let Some(r) = rest.strip_prefix('"') {
-        r[..r.find('"')?].to_string()
-    } else {
-        rest.split(',').next()?.to_string()
-    })
+    Some(if let Some(r) = rest.strip_prefix('"') { r[..r.find('"')?].to_string() } else { rest.split(',').next()?.to_string() })
 }
 
 /// "len@offset"
@@ -107,10 +103,7 @@ pub fn parse(text: &str, url: &str) -> Result<MediaPlaylist> {
     }
     let key_uri = key_uri.ok_or_else(|| anyhow!("no EXT-X-KEY"))?;
     let kid_b64 = key_uri.rsplit_once("base64,").map(|(_, b)| b).ok_or_else(|| anyhow!("key URI is not a data URI"))?;
-    let key_id: [u8; 16] = STANDARD
-        .decode(kid_b64)?
-        .try_into()
-        .map_err(|_| anyhow!("key id is not 16 bytes"))?;
+    let key_id: [u8; 16] = STANDARD.decode(kid_b64)?.try_into().map_err(|_| anyhow!("key id is not 16 bytes"))?;
     if segments.is_empty() {
         return Err(anyhow!("playlist has no segments"));
     }

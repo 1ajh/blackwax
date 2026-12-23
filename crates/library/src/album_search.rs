@@ -102,21 +102,13 @@ pub(crate) fn owned(conn: &Connection, cache: &RefCell<Option<AlbumIndex>>, albu
     let Some(index) = slot.as_ref() else { return Ok(vec![false; albums.len()]) };
     Ok(albums
         .iter()
-        .map(|a| {
-            a.catalog_id.as_deref().is_some_and(|id| index.ids.contains(id))
-                || index.keys.contains(&(fold(&a.name), fold(&a.artist)))
-        })
+        .map(|a| a.catalog_id.as_deref().is_some_and(|id| index.ids.contains(id)) || index.keys.contains(&(fold(&a.name), fold(&a.artist))))
         .collect())
 }
 
 /// Up to `limit` library albums matching every term of `query` (see the module docs), best
 /// first. `cache` holds the index between calls; it is rebuilt when the library changed.
-pub(crate) fn search(
-    conn: &Connection,
-    cache: &RefCell<Option<AlbumIndex>>,
-    query: &str,
-    limit: usize,
-) -> Result<Vec<Album>> {
+pub(crate) fn search(conn: &Connection, cache: &RefCell<Option<AlbumIndex>>, query: &str, limit: usize) -> Result<Vec<Album>> {
     if limit == 0 {
         return Ok(Vec::new());
     }

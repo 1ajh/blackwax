@@ -7,7 +7,6 @@
 
 use serde::{Deserialize, Serialize};
 
-
 /// The fatal [`Event::Error`] message when Apple refuses the user's sign-in (expired, signed out).
 /// The player answers it by opening Apple's sign-in window.
 pub const SIGN_IN_REFUSED: &str = "Apple Music did not accept your sign-in";
@@ -23,27 +22,40 @@ pub fn needs_sign_in(message: &str) -> bool {
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum Command {
     /// Play a catalogue song from `position` seconds (0 if absent), replacing what is playing.
-    Play { catalog_id: String, position: Option<f64> },
+    Play {
+        catalog_id: String,
+        position: Option<f64>,
+    },
     Pause,
     Resume,
-    Seek { position: f64 },
+    Seek {
+        position: f64,
+    },
     /// 0.0..=1.0
-    SetVolume { volume: f64 },
+    SetVolume {
+        volume: f64,
+    },
     /// Play on this audio endpoint (Windows' endpoint id) from the next song's start, or on the
     /// default output for None. It is kept for the engine's life, and a process that starts later
     /// is told it first. The player starts the song playing again on the new output, from its
     /// place, so a change is heard at once. An endpoint that cannot be opened plays on the default
     /// output instead.
-    SetOutput { device: Option<String> },
+    SetOutput {
+        device: Option<String>,
+    },
     /// Stop playback; the engine stays up for its idle grace period.
     Stop,
     /// Warm these songs (stream lookup, license, first audio bytes) so playing them is instant.
     /// Replaces the previous prefetch set.
-    Prefetch { catalog_ids: Vec<String> },
+    Prefetch {
+        catalog_ids: Vec<String>,
+    },
     /// Get ready without a sound: prepare this song and run its protected pipeline for a moment
     /// at volume 0, so Windows' one-time protected-path warm-up (seconds, once per engine
     /// process) is paid before the first real Play. A Play that arrives meanwhile takes over.
-    Warm { catalog_id: String },
+    Warm {
+        catalog_id: String,
+    },
     /// Exit now.
     Shutdown,
 }
@@ -52,16 +64,36 @@ pub enum Command {
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Event {
     /// The engine is up; `startup_ms` covers client and PlayReady module start.
-    Ready { startup_ms: u64 },
-    Loading { catalog_id: String },
+    Ready {
+        startup_ms: u64,
+    },
+    Loading {
+        catalog_id: String,
+    },
     /// Playback started (or resumed). `first_audio_ms` is set on a fresh start: ms from the
     /// Play command to the first audio.
-    Playing { catalog_id: String, position: f64, duration: f64, first_audio_ms: Option<u64> },
-    Paused { catalog_id: String, position: f64 },
+    Playing {
+        catalog_id: String,
+        position: f64,
+        duration: f64,
+        first_audio_ms: Option<u64>,
+    },
+    Paused {
+        catalog_id: String,
+        position: f64,
+    },
     /// Sent about four times a second while playing.
-    Position { catalog_id: String, position: f64, duration: f64 },
-    Ended { catalog_id: String },
-    Prefetched { catalog_id: String },
+    Position {
+        catalog_id: String,
+        position: f64,
+        duration: f64,
+    },
+    Ended {
+        catalog_id: String,
+    },
+    Prefetched {
+        catalog_id: String,
+    },
     /// No speakers or headphones are active; playback waits for one.
     NoOutputDevice,
     /// Something failed: about the song `catalog_id`, or the engine itself when None.
@@ -77,9 +109,14 @@ pub enum Event {
     },
     /// The engine is exiting (idle timeout, Shutdown, a fatal error, or a start-up that failed).
     /// Its process ends within seconds; the link kills one that does not.
-    Exiting { reason: String },
+    Exiting {
+        reason: String,
+    },
     /// Warm-up done: the next Play needs no protected-path warm-up. `ms` since the Warm command.
-    Warmed { catalog_id: String, ms: u64 },
+    Warmed {
+        catalog_id: String,
+        ms: u64,
+    },
 }
 
 /// One protocol line (no trailing newline).
@@ -146,10 +183,7 @@ mod tests {
             })
             .collect();
         let t = std::time::Instant::now();
-        let fatal = lines
-            .iter()
-            .filter(|l| matches!(decode::<Event>(l), Ok(Event::Error { fatal: true, .. })))
-            .count();
+        let fatal = lines.iter().filter(|l| matches!(decode::<Event>(l), Ok(Event::Error { fatal: true, .. }))).count();
         let took = t.elapsed();
         assert_eq!(fatal, (0..4 * 3600).filter(|i| i % 2 == 1 && i % 3 == 0).count());
         assert!(took < std::time::Duration::from_millis(500), "decoding {} error lines took {took:?}", lines.len());

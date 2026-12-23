@@ -35,15 +35,11 @@ const TIER_SQL: &str = concat!(
      CROSS JOIN songs AS s ON s.id = f.rid ORDER BY f.rid"
 );
 
-const SCORED_SQL: &str =
-    "SELECT rowid, amrank(songs_fts) FROM songs_fts WHERE songs_fts MATCH ?1 ORDER BY rowid";
+const SCORED_SQL: &str = "SELECT rowid, amrank(songs_fts) FROM songs_fts WHERE songs_fts MATCH ?1 ORDER BY rowid";
 
 /// Songs by a JSON list of ids, in id order, with the id after the song columns.
-const SONGS_BY_ID_SQL: &str = concat!(
-    "SELECT ",
-    song_columns!(),
-    ", id FROM songs WHERE id IN (SELECT value FROM json_each(?1)) ORDER BY id"
-);
+const SONGS_BY_ID_SQL: &str =
+    concat!("SELECT ", song_columns!(), ", id FROM songs WHERE id IN (SELECT value FROM json_each(?1)) ORDER BY id");
 
 pub fn search(conn: &Connection, query: &str, limit: usize) -> Result<Vec<Song>> {
     if limit == 0 {

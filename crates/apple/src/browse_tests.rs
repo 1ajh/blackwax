@@ -290,10 +290,18 @@ fn a_home_of_30_shelves_of_50_items_maps_every_item_in_order() {
     let item = |g: usize, i: usize| -> String {
         let n = 1_000_000_000 + g * 100 + i;
         match i % 5 {
-            0 => format!(r#"{{"id":"{n}","type":"songs","attributes":{{"name":"Song {g}-{i}","artistName":"Test Artist","durationInMillis":200000,"playParams":{{"id":"{n}","kind":"song"}}}}}}"#),
-            1 => format!(r#"{{"id":"{n}","type":"albums","attributes":{{"name":"Album {g}-{i}","artistName":"Test Artist","releaseDate":"2020-01-01","artwork":{{"url":"https://example.invalid/{n}/{{w}}x{{h}}bb.jpg"}}}}}}"#),
-            2 => format!(r#"{{"id":"pl.synth{n}","type":"playlists","attributes":{{"name":"List {g}-{i}","curatorName":"Test Curator"}}}}"#),
-            3 => format!(r#"{{"id":"ra.{n}","type":"stations","attributes":{{"name":"Station {g}-{i}","playParams":{{"format":"tracks"}}}}}}"#),
+            0 => format!(
+                r#"{{"id":"{n}","type":"songs","attributes":{{"name":"Song {g}-{i}","artistName":"Test Artist","durationInMillis":200000,"playParams":{{"id":"{n}","kind":"song"}}}}}}"#
+            ),
+            1 => format!(
+                r#"{{"id":"{n}","type":"albums","attributes":{{"name":"Album {g}-{i}","artistName":"Test Artist","releaseDate":"2020-01-01","artwork":{{"url":"https://example.invalid/{n}/{{w}}x{{h}}bb.jpg"}}}}}}"#
+            ),
+            2 => {
+                format!(r#"{{"id":"pl.synth{n}","type":"playlists","attributes":{{"name":"List {g}-{i}","curatorName":"Test Curator"}}}}"#)
+            }
+            3 => format!(
+                r#"{{"id":"ra.{n}","type":"stations","attributes":{{"name":"Station {g}-{i}","playParams":{{"format":"tracks"}}}}}}"#
+            ),
             _ => format!(r#"{{"id":"{n}","type":"artists","attributes":{{"name":"Artist {g}-{i}"}}}}"#),
         }
     };
@@ -416,7 +424,8 @@ fn station_lists_and_relationships_map_to_stations() {
     // `songs/{id}/station`, and a song carrying it (`?include=station`).
     let rel = r#"{"data":[{"id":"ra.1000000600","type":"stations","attributes":{"name":"Song Station"}}]}"#;
     assert_eq!(shelves::first_station(rel).unwrap().map(|s| s.id), Some("ra.1000000600".into()));
-    let inc = r#"{"data":[{"id":"1000000600","type":"songs","relationships":{"station":{"data":[{"id":"ra.1000000601","type":"stations"}]}}}]}"#;
+    let inc =
+        r#"{"data":[{"id":"1000000600","type":"songs","relationships":{"station":{"data":[{"id":"ra.1000000601","type":"stations"}]}}}]}"#;
     assert_eq!(shelves::first_station(inc).unwrap().map(|s| s.id), Some("ra.1000000601".into()));
     assert_eq!(shelves::first_station(r#"{"data":[]}"#).unwrap(), None);
     // An album's artists: the first artist's id.
@@ -467,7 +476,10 @@ fn artist_page_has_views_in_order_without_repeats_or_videos() {
 fn album_page_has_the_album_its_tracks_notes_and_extras() {
     let a = shelves::album_page(ALBUM).unwrap();
     assert_eq!(a.album.catalog_id.as_deref(), Some("1000000400"));
-    assert_eq!((a.album.name.as_str(), a.album.artist.as_str(), a.album.year, a.album.track_count), ("Test Album Six", "Test Artist Six", Some(2021), Some(3)));
+    assert_eq!(
+        (a.album.name.as_str(), a.album.artist.as_str(), a.album.year, a.album.track_count),
+        ("Test Album Six", "Test Artist Six", Some(2021), Some(3))
+    );
     assert_eq!(a.album.artwork.as_deref(), Some("https://example.invalid/a/{w}x{h}bb.jpg"));
     let tracks: Vec<(Option<&str>, &str)> = a.tracks.iter().map(|s| (s.catalog_id.as_deref(), s.name.as_str())).collect();
     assert_eq!(tracks, [(Some("1000000401"), "Opener"), (None, "Not Here")], "in order, the video skipped, the unplayable song kept");
@@ -544,7 +556,11 @@ fn library_artists_carry_their_catalogue_id_and_sort_by_name() {
     );
     shelves::sort_artists(&mut artists);
     let order: Vec<(&str, Option<&str>)> = artists.iter().map(|a| (a.name.as_str(), a.library_id.as_deref())).collect();
-    assert_eq!(order, [("Alpha", Some("r.SynthB")), ("alpha", Some("r.SynthC")), ("beta Band", Some("r.SynthA"))], "case ignored, ties stable");
+    assert_eq!(
+        order,
+        [("Alpha", Some("r.SynthB")), ("alpha", Some("r.SynthC")), ("beta Band", Some("r.SynthA"))],
+        "case ignored, ties stable"
+    );
     assert_eq!(artists[1].catalog_id, None);
 }
 
@@ -605,7 +621,8 @@ fn made_for_you_joins_the_library_mixes_and_homes_without_repeats() {
 
 #[test]
 fn ratings_read_as_favourite_suggest_less_or_none() {
-    let r = |v: &str| shelves::rating(&format!(r#"{{"data":[{{"id":"1000000900","type":"ratings","attributes":{{"value":{v}}}}}]}}"#)).unwrap();
+    let r =
+        |v: &str| shelves::rating(&format!(r#"{{"data":[{{"id":"1000000900","type":"ratings","attributes":{{"value":{v}}}}}]}}"#)).unwrap();
     assert_eq!(r("1"), Rating::Love);
     assert_eq!(r("-1"), Rating::Dislike);
     assert_eq!(r("\"1\""), Rating::Love);
@@ -774,7 +791,8 @@ fn share_links_need_a_catalogue_id_and_a_storefront() {
     assert_eq!(share_url(&album, "gb").as_deref(), Some("https://music.apple.com/gb/album/1000000002"));
     let lib_album = Item::Album(Album { library_id: Some("l.Synth".into()), ..Album::default() });
     assert_eq!(share_url(&lib_album, "gb"), None);
-    let pl = Item::Playlist(Playlist { catalog_id: Some("pl.u-SynthShared".into()), library_id: Some("p.Synth".into()), ..Playlist::default() });
+    let pl =
+        Item::Playlist(Playlist { catalog_id: Some("pl.u-SynthShared".into()), library_id: Some("p.Synth".into()), ..Playlist::default() });
     assert_eq!(share_url(&pl, "us").as_deref(), Some("https://music.apple.com/us/playlist/pl.u-SynthShared"));
     let own = Item::Playlist(Playlist { library_id: Some("p.Synth".into()), ..Playlist::default() });
     assert_eq!(share_url(&own, "us"), None);
@@ -807,12 +825,18 @@ fn rating_requests_put_a_rating_or_delete_it() {
         Request { method: Method::Delete, path: "/v1/me/ratings/songs/1000000001".into(), query: vec![], body: None }
     );
     // A library-only song, a library album, a catalogue playlist, a station.
-    assert_eq!(rate_request(&Item::Song(song(None, Some("i.SynthUpload"))), Rating::Love).unwrap().path, "/v1/me/ratings/library-songs/i.SynthUpload");
+    assert_eq!(
+        rate_request(&Item::Song(song(None, Some("i.SynthUpload"))), Rating::Love).unwrap().path,
+        "/v1/me/ratings/library-songs/i.SynthUpload"
+    );
     let album = Item::Album(Album { library_id: Some("l.Synth".into()), ..Album::default() });
     assert_eq!(rate_request(&album, Rating::Love).unwrap().path, "/v1/me/ratings/library-albums/l.Synth");
     let pl = Item::Playlist(Playlist { catalog_id: Some("pl.synth01".into()), library_id: Some("p.Synth".into()), ..Playlist::default() });
     assert_eq!(rate_request(&pl, Rating::Dislike).unwrap().path, "/v1/me/ratings/playlists/pl.synth01");
-    assert_eq!(rate_request(&Item::Station(station("ra.1000000004", false)), Rating::Love).unwrap().path, "/v1/me/ratings/stations/ra.1000000004");
+    assert_eq!(
+        rate_request(&Item::Station(station("ra.1000000004", false)), Rating::Love).unwrap().path,
+        "/v1/me/ratings/stations/ra.1000000004"
+    );
     // Refused before anything is built.
     assert!(rate_request(&Item::Artist(Artist::default()), Rating::Love).is_err());
     assert!(rate_request(&Item::Song(song(None, None)), Rating::Love).is_err());
@@ -833,7 +857,11 @@ fn library_add_and_delete_requests() {
         }
     );
     let album = Item::Album(Album { catalog_id: Some("1000000002".into()), library_id: Some("l.Synth".into()), ..Album::default() });
-    assert_eq!(add_to_library_request(&album).unwrap().query, [("ids[albums]".to_string(), "1000000002".to_string())], "fills a partly added album");
+    assert_eq!(
+        add_to_library_request(&album).unwrap().query,
+        [("ids[albums]".to_string(), "1000000002".to_string())],
+        "fills a partly added album"
+    );
     let pl = Item::Playlist(Playlist { catalog_id: Some("pl.synth01".into()), ..Playlist::default() });
     assert_eq!(add_to_library_request(&pl).unwrap().query, [("ids[playlists]".to_string(), "pl.synth01".to_string())]);
     assert!(add_to_library_request(&Item::Song(song(Some("1000000001"), Some("i.Synth")))).is_err(), "already in the library");
@@ -1001,7 +1029,8 @@ mod glue {
 
     // ---- Home ----
 
-    const RECENT: &str = r#"{"data":[{"id":"1000000901","type":"albums","attributes":{"name":"Recent Album","artistName":"Test Artist"}}]}"#;
+    const RECENT: &str =
+        r#"{"data":[{"id":"1000000901","type":"albums","attributes":{"name":"Recent Album","artistName":"Test Artist"}}]}"#;
     const HEAVY: &str = r#"{"data":[{"id":"pl.synth0901","type":"playlists","attributes":{"name":"Heavy List"}}]}"#;
 
     fn home_route(
@@ -1023,13 +1052,29 @@ mod glue {
         let page = c.home_page().unwrap();
         assert_eq!(
             titles(&page.shelves),
-            ["Playlists Made for You", "Recently Played", "Heavy Rotation", "Stations for You", "More Like Made Up Album", "Chill", "Moods", "Odd Items"]
+            [
+                "Playlists Made for You",
+                "Recently Played",
+                "Heavy Rotation",
+                "Stations for You",
+                "More Like Made Up Album",
+                "Chill",
+                "Moods",
+                "Odd Items"
+            ]
         );
-        assert_eq!(tags(&page.shelves[1]), ["album:1000000001", "station:ra.u-synthpersonal", "album:1000000002"], "Home's own Recently Played");
+        assert_eq!(
+            tags(&page.shelves[1]),
+            ["album:1000000001", "station:ra.u-synthpersonal", "album:1000000002"],
+            "Home's own Recently Played"
+        );
         assert_eq!(tags(&page.shelves[2]), ["playlist:pl.synth0901"]);
         let mut asked = logged(&log);
         asked.sort();
-        assert_eq!(asked, ["GET /v1/me/history/heavy-rotation?limit=10", "GET /v1/me/recent/played?limit=10", "GET /v1/me/recommendations?"]);
+        assert_eq!(
+            asked,
+            ["GET /v1/me/history/heavy-rotation?limit=10", "GET /v1/me/recent/played?limit=10", "GET /v1/me/recommendations?"]
+        );
 
         // The recommendations failed: the two lists make the page.
         let (c, _) = client(home_route(refused(), ok(RECENT), ok(HEAVY)));
@@ -1052,7 +1097,8 @@ mod glue {
 
     // ---- Radio ----
 
-    const PERSONAL: &str = r#"{"data":[{"id":"ra.u-synthpersonal","type":"stations","attributes":{"name":"Test Station","playParams":{"format":"tracks"}}}]}"#;
+    const PERSONAL: &str =
+        r#"{"data":[{"id":"ra.u-synthpersonal","type":"stations","attributes":{"name":"Test Station","playParams":{"format":"tracks"}}}]}"#;
     const LIVE: &str = r#"{"data":[{"id":"ra.9000000002","type":"stations","attributes":{"name":"Test One Radio","isLive":true,"playParams":{"format":"stream"}}}]}"#;
     const LIVE_ASK: &str = "GET /v1/catalog/us/stations?filter[featured]=apple-music-live-radio";
 
@@ -1076,7 +1122,11 @@ mod glue {
         asked.sort();
         assert_eq!(
             asked,
-            ["GET /v1/catalog/us/stations?filter[identity]=personal", "GET /v1/editorial/us/groupings?platform=web&name=radio", "GET /v1/me/recommendations?"],
+            [
+                "GET /v1/catalog/us/stations?filter[identity]=personal",
+                "GET /v1/editorial/us/groupings?platform=web&name=radio",
+                "GET /v1/me/recommendations?"
+            ],
             "the editorial page had live stations: they are not asked for again"
         );
 
@@ -1097,8 +1147,9 @@ mod glue {
 
     /// A Recently Added answer: library albums `from..from + n`, and a `next` link to `next`.
     fn added(from: usize, n: usize, next: Option<usize>) -> String {
-        let items: Vec<String> =
-            (from..from + n).map(|i| format!(r#"{{"id":"l.Synth{i}","type":"library-albums","attributes":{{"name":"Added {i}"}}}}"#)).collect();
+        let items: Vec<String> = (from..from + n)
+            .map(|i| format!(r#"{{"id":"l.Synth{i}","type":"library-albums","attributes":{{"name":"Added {i}"}}}}"#))
+            .collect();
         let next = next.map(|o| format!(r#""next":"/v1/me/library/recently-added?offset={o}","#)).unwrap_or_default();
         format!(r#"{{{next}"data":[{}]}}"#, items.join(","))
     }
@@ -1120,7 +1171,10 @@ mod glue {
         assert_eq!(tag(&items[29]), "album:l.Synth29");
         assert_eq!(
             logged(&log),
-            ["GET /v1/me/library/recently-added?limit=25&relate=catalog", "GET /v1/me/library/recently-added?limit=5&relate=catalog&offset=25"]
+            [
+                "GET /v1/me/library/recently-added?limit=25&relate=catalog",
+                "GET /v1/me/library/recently-added?limit=5&relate=catalog&offset=25"
+            ]
         );
 
         // Pages with nothing showable (music videos) whose next links go on for ever: a bounded
@@ -1136,13 +1190,15 @@ mod glue {
         let (c, log) = client(|_: &str, _: &str, query: &[(&str, &str)]| ok(&added(offset(query), 2, Some(25))));
         assert_eq!(c.library_recently_added(100).unwrap().len(), 4);
         assert_eq!(logged(&log).len(), 2, "offset 25 pointed at itself");
-        let (c, log) = client(|_: &str, _: &str, query: &[(&str, &str)]| {
-            if offset(query) == 0 {
-                ok(&added(0, 2, Some(2)))
-            } else {
-                ok(r#"{"data":[]}"#)
-            }
-        });
+        let (c, log) = client(
+            |_: &str, _: &str, query: &[(&str, &str)]| {
+                if offset(query) == 0 {
+                    ok(&added(0, 2, Some(2)))
+                } else {
+                    ok(r#"{"data":[]}"#)
+                }
+            },
+        );
         assert_eq!(c.library_recently_added(100).unwrap().len(), 2);
         assert_eq!(logged(&log).len(), 2);
         // Nothing there (404) is an empty list; a failure is an error.
@@ -1156,7 +1212,10 @@ mod glue {
 
     const LIBRARY_MIXES: &str = r#"{"data":[{"id":"p.SynthMfy","type":"library-playlists","attributes":{"name":"Library Mix"}}]}"#;
 
-    fn mfy_route(library: (u16, String), recs: (u16, String)) -> impl Fn(&str, &str, &[(&str, &str)]) -> (u16, String) + Send + Sync + 'static {
+    fn mfy_route(
+        library: (u16, String),
+        recs: (u16, String),
+    ) -> impl Fn(&str, &str, &[(&str, &str)]) -> (u16, String) + Send + Sync + 'static {
         move |_: &str, path: &str, query: &[(&str, &str)]| match path {
             "/v1/me/library/playlists" if param(query, "filter[featured]").as_deref() == Some("made-for-you") => library.clone(),
             "/v1/me/recommendations" => recs.clone(),
@@ -1235,11 +1294,13 @@ mod glue {
     fn station_route(album_artists: (u16, String)) -> impl Fn(&str, &str, &[(&str, &str)]) -> (u16, String) + Send + Sync + 'static {
         move |_: &str, path: &str, _: &[(&str, &str)]| match path {
             "/v1/catalog/us/albums/1000000400/artists" => album_artists.clone(),
-            "/v1/catalog/us/artists/1000000602/station" => {
-                ok(r#"{"data":[{"id":"ra.1000000602","type":"stations","attributes":{"name":"Test Artist Station","playParams":{"format":"tracks"}}}]}"#)
-            }
+            "/v1/catalog/us/artists/1000000602/station" => ok(
+                r#"{"data":[{"id":"ra.1000000602","type":"stations","attributes":{"name":"Test Artist Station","playParams":{"format":"tracks"}}}]}"#,
+            ),
             "/v1/me/library/songs/i.Synth1/catalog" => ok(r#"{"data":[{"id":"1000000610","type":"songs"}]}"#),
-            "/v1/catalog/us/songs/1000000610/station" => ok(r#"{"data":[{"id":"ra.1000000610","type":"stations","attributes":{"name":"Test Song Station"}}]}"#),
+            "/v1/catalog/us/songs/1000000610/station" => {
+                ok(r#"{"data":[{"id":"ra.1000000610","type":"stations","attributes":{"name":"Test Song Station"}}]}"#)
+            }
             _ => unexpected(path),
         }
     }

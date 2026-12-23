@@ -11,10 +11,7 @@ impl Rng {
 
     /// Seeded from the clock: different shuffles on every run.
     pub fn from_clock() -> Self {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos() as u64)
-            .unwrap_or(0x5eed);
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0x5eed);
         Rng(nanos ^ (std::process::id() as u64).rotate_left(32))
     }
 

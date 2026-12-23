@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 /// One synthetic library song in the live shape (`/v1/me/library/songs`).
 fn lib_song_json(i: usize) -> String {
-    let explicit = if i % 2 == 0 { r#""contentRating":"explicit","# } else { "" };
+    let explicit = if i.is_multiple_of(2) { r#""contentRating":"explicit","# } else { "" };
     format!(
         r#"{{"id":"i.SyNtH{i:08}","type":"library-songs","href":"/v1/me/library/songs/i.SyNtH{i:08}","attributes":{{"albumName":"Synthetic Album {album} é","artistName":"Test Artist {artist}","artwork":{{"hasP3":false,"height":1200,"url":"https://is1-ssl.mzstatic.com/image/thumb/Music/v4/00/11/22/0011223344/{i:08}.jpg/{{w}}x{{h}}bb.jpg","width":1200}},{explicit}"discNumber":1,"durationInMillis":{dur},"genreNames":["Pop","Music"],"hasLyrics":true,"name":"Track {i:06} \"Quoted\"","playParams":{{"catalogId":"{cat}","id":"i.SyNtH{i:08}","isLibrary":true,"kind":"song","reporting":true,"reportingId":"{cat}"}},"releaseDate":"20{yy:02}-05-17","trackNumber":{track}}}}}"#,
         album = i / 12,
@@ -30,11 +30,7 @@ fn lib_song_json(i: usize) -> String {
 /// One page of `n` synthetic library songs starting at `offset`, with `next` and `meta.total`.
 fn lib_page_json(offset: usize, n: usize, total: usize) -> String {
     let items: Vec<String> = (offset..offset + n).map(lib_song_json).collect();
-    let next = if offset + n < total {
-        format!(r#""next":"/v1/me/library/songs?offset={}","#, offset + n)
-    } else {
-        String::new()
-    };
+    let next = if offset + n < total { format!(r#""next":"/v1/me/library/songs?offset={}","#, offset + n) } else { String::new() };
     format!(r#"{{{next}"data":[{}],"meta":{{"total":{total}}}}}"#, items.join(","))
 }
 
@@ -837,10 +833,24 @@ fn budget_parse_word_timed_ttml_under_50ms() {
     let mut doc = String::from(r#"<tt xmlns="http://www.w3.org/ns/ttml" itunes:timing="Word"><head><metadata/></head><body><div>"#);
     for l in 0..2_000u32 {
         let t = l * 1_000;
-        doc.push_str(&format!(r#"<p begin="{}.{:03}" end="{}.{:03}" itunes:key="L{l}" ttm:agent="v1">"#, t / 1000, t % 1000, (t + 900) / 1000, (t + 900) % 1000));
+        doc.push_str(&format!(
+            r#"<p begin="{}.{:03}" end="{}.{:03}" itunes:key="L{l}" ttm:agent="v1">"#,
+            t / 1000,
+            t % 1000,
+            (t + 900) / 1000,
+            (t + 900) % 1000
+        ));
         for w in 0..8u32 {
             let b = t + w * 100;
-            doc.push_str(&format!(r#"<span begin="{}:{:02}.{:03}" end="{}:{:02}.{:03}">w&amp;{w}</span> "#, b / 60_000, b / 1000 % 60, b % 1000, (b + 90) / 60_000, (b + 90) / 1000 % 60, (b + 90) % 1000));
+            doc.push_str(&format!(
+                r#"<span begin="{}:{:02}.{:03}" end="{}:{:02}.{:03}">w&amp;{w}</span> "#,
+                b / 60_000,
+                b / 1000 % 60,
+                b % 1000,
+                (b + 90) / 60_000,
+                (b + 90) / 1000 % 60,
+                (b + 90) % 1000
+            ));
         }
         doc.push_str("</p>");
     }

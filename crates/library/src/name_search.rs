@@ -56,9 +56,8 @@ impl NameIndex {
                UNION ALL SELECT artist FROM albums) \
              WHERE trim(name) <> '' GROUP BY name",
         )?;
-        let names = stmt
-            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?
-            .collect::<rusqlite::Result<Vec<(String, i64)>>>()?;
+        let names =
+            stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?.collect::<rusqlite::Result<Vec<(String, i64)>>>()?;
         // One artist per folded name, spelt the most common way (the first such spelling in
         // name order on a tie).
         let mut by_folded: HashMap<String, (String, i64)> = HashMap::with_capacity(names.len());
@@ -147,12 +146,8 @@ fn has_prefix(tokens: &str, term: &str) -> bool {
 fn best<T: Clone>(list: &[(T, Entry)], query: &str, limit: usize) -> Vec<T> {
     let folded = fold(query);
     let Some(terms) = terms(&folded) else { return Vec::new() };
-    let mut hits: Vec<u32> = list
-        .iter()
-        .enumerate()
-        .filter(|(_, (_, e))| terms.iter().all(|t| has_prefix(&e.tokens, t)))
-        .map(|(i, _)| i as u32)
-        .collect();
+    let mut hits: Vec<u32> =
+        list.iter().enumerate().filter(|(_, (_, e))| terms.iter().all(|t| has_prefix(&e.tokens, t))).map(|(i, _)| i as u32).collect();
     let rank = |a: &u32, b: &u32| -> Ordering {
         let (x, y) = (&list[*a as usize].1, &list[*b as usize].1);
         (x.folded != folded).cmp(&(y.folded != folded)).then(x.chars.cmp(&y.chars)).then_with(|| x.folded.cmp(&y.folded)).then(a.cmp(b))

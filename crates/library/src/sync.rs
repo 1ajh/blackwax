@@ -68,9 +68,7 @@ fn playlist_tracks(source: &dyn LibrarySource, playlists: &[Playlist]) -> Result
                     return;
                 }
                 let p = &playlists[i];
-                let r = source
-                    .playlist_tracks(p)
-                    .with_context(|| format!("fetching the tracks of playlist \"{}\"", p.name));
+                let r = source.playlist_tracks(p).with_context(|| format!("fetching the tracks of playlist \"{}\"", p.name));
                 if r.is_err() {
                     failed.store(true, Ordering::Relaxed);
                 }
@@ -90,11 +88,7 @@ fn playlist_tracks(source: &dyn LibrarySource, playlists: &[Playlist]) -> Result
     Ok(out)
 }
 
-pub fn sync(
-    conn: &mut Connection,
-    source: &dyn LibrarySource,
-    progress: &mut dyn FnMut(SyncProgress),
-) -> Result<SyncStats> {
+pub fn sync(conn: &mut Connection, source: &dyn LibrarySource, progress: &mut dyn FnMut(SyncProgress)) -> Result<SyncStats> {
     let started = Instant::now();
 
     // Apple answers each library page in about a second, so the collections are fetched at
@@ -127,12 +121,8 @@ pub fn sync(
     write(conn, &songs, &albums, &playlists, &tracks, &plan, progress)?;
     truncate_wal(conn)?;
 
-    let stats = SyncStats {
-        songs: n,
-        albums: albums.len(),
-        playlists: np,
-        millis: started.elapsed().as_millis().try_into().unwrap_or(u64::MAX),
-    };
+    let stats =
+        SyncStats { songs: n, albums: albums.len(), playlists: np, millis: started.elapsed().as_millis().try_into().unwrap_or(u64::MAX) };
     progress(SyncProgress { stage: STAGE_DONE, done: n, total: Some(n) });
     Ok(stats)
 }
@@ -213,9 +203,7 @@ impl<'a> AlbumIndex<'a> {
     }
 
     fn is_performer(&self, artist: &str) -> bool {
-        self.performers
-            .get_or_init(|| self.keys.iter().map(|k| k.artist.as_str()).collect())
-            .contains(artist)
+        self.performers.get_or_init(|| self.keys.iter().map(|k| k.artist.as_str()).collect()).contains(artist)
     }
 
     /// The albums titled `title`.
@@ -268,19 +256,13 @@ impl<'a> AlbumIndex<'a> {
             .copied()
             .filter(|&i| {
                 let artist = &self.artists[i as usize];
-                contains_words(&k.artist, artist)
-                    || contains_words(&k.album_artist, artist)
-                    || contains_words(artist, &k.artist)
+                contains_words(&k.artist, artist) || contains_words(&k.album_artist, artist) || contains_words(artist, &k.artist)
             })
             .collect();
         match credited[..] {
             [only] => Some(only),
             [] => {
-                let compilations: Vec<u32> = titled
-                    .iter()
-                    .copied()
-                    .filter(|&i| !self.is_performer(&self.artists[i as usize]))
-                    .collect();
+                let compilations: Vec<u32> = titled.iter().copied().filter(|&i| !self.is_performer(&self.artists[i as usize])).collect();
                 match compilations[..] {
                     [only] => Some(only),
                     [] => self.unique_artwork(titled, song),
@@ -288,8 +270,7 @@ impl<'a> AlbumIndex<'a> {
                 }
             }
             [first, ..] => {
-                let one_artist =
-                    credited.iter().all(|&i| self.artists[i as usize] == self.artists[first as usize]);
+                let one_artist = credited.iter().all(|&i| self.artists[i as usize] == self.artists[first as usize]);
                 if one_artist {
                     Some(self.same_artist(&credited, song))
                 } else {
@@ -468,9 +449,7 @@ fn write(
     };
     report(0, progress);
 
-    let tx = conn
-        .transaction_with_behavior(TransactionBehavior::Immediate)
-        .context("starting the library write")?;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).context("starting the library write")?;
     tx.execute_batch(
         "DELETE FROM songs;
          DELETE FROM song_order;
@@ -488,9 +467,7 @@ fn write(
              album_id, album_key) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
         )?;
-        let mut insert_fts = tx.prepare(
-            "INSERT INTO songs_fts(rowid, name, artist, album) VALUES (?1, ?2, ?3, ?4)",
-        )?;
+        let mut insert_fts = tx.prepare("INSERT INTO songs_fts(rowid, name, artist, album) VALUES (?1, ?2, ?3, ?4)")?;
         let (mut name, mut artist, mut album) = (String::new(), String::new(), String::new());
         for (k, &i) in plan.search_order.iter().enumerate() {
             let s = &songs[i as usize];
@@ -526,8 +503,7 @@ fn write(
             report(done, progress);
         }
 
-        let mut insert_order =
-            tx.prepare("INSERT INTO song_order(sort, pos, song_id) VALUES (?1, ?2, ?3)")?;
+        let mut insert_order = tx.prepare("INSERT INTO song_order(sort, pos, song_id) VALUES (?1, ?2, ?3)")?;
         for (sort, ids) in plan.browse.iter().enumerate() {
             for (pos, &id) in ids.iter().enumerate() {
                 insert_order.execute(params![sort as i64, pos as i64, id])?;
@@ -563,8 +539,7 @@ fn write(
              artwork, track_count, last_modified, can_edit) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         )?;
-        let mut insert_tracks =
-            tx.prepare("INSERT INTO playlist_tracks(playlist_id, tracks) VALUES (?1, ?2)")?;
+        let mut insert_tracks = tx.prepare("INSERT INTO playlist_tracks(playlist_id, tracks) VALUES (?1, ?2)")?;
         let mut blob = Vec::new();
         for (k, (p, items)) in playlists.iter().zip(tracks).enumerate() {
             let id = k as i64 + 1;
@@ -587,10 +562,7 @@ fn write(
         }
     }
 
-    tx.execute(
-        "INSERT OR REPLACE INTO meta(key, value) VALUES ('song_count', ?1)",
-        [songs.len() as i64],
-    )?;
+    tx.execute("INSERT OR REPLACE INTO meta(key, value) VALUES ('song_count', ?1)", [songs.len() as i64])?;
     tx.execute(
         "INSERT OR REPLACE INTO meta(key, value) \
          VALUES ('last_synced', strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",

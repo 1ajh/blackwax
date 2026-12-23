@@ -12,8 +12,7 @@ use std::time::{Duration, Instant};
 pub const ORIGIN: &str = "https://music.apple.com";
 const API: &str = "https://amp-api.music.apple.com";
 const WEB_PLAYBACK: &str = "https://play.itunes.apple.com/WebObjects/MZPlay.woa/wa/webPlayback";
-const LICENSE: &str =
-    "https://play.itunes.apple.com/WebObjects/MZPlay.woa/wa/acquireWebPlaybackLicense";
+const LICENSE: &str = "https://play.itunes.apple.com/WebObjects/MZPlay.woa/wa/acquireWebPlaybackLicense";
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
                   (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0";
 
@@ -113,12 +112,8 @@ pub fn cache_dir() -> PathBuf {
 impl Client {
     /// Loads the user token, the developer token (cached until it expires) and the storefront.
     pub fn new() -> Result<Client> {
-        let user = load_user_token().ok_or_else(|| {
-            anyhow!(
-                "no Apple Music sign-in in {}: sign in, or set BLACKWAX_USER_TOKEN",
-                user_token_file().display()
-            )
-        })?;
+        let user = load_user_token()
+            .ok_or_else(|| anyhow!("no Apple Music sign-in in {}: sign in, or set BLACKWAX_USER_TOKEN", user_token_file().display()))?;
         let http = blackwax_net::agent(blackwax_net::APPLE, UA, Duration::from_secs(30));
         let dev = dev_token(&http)?;
         let mut c = Client {
@@ -130,10 +125,7 @@ impl Client {
             #[cfg(test)]
             fake: None,
         };
-        c.storefront = c.api_get("/v1/me/storefront", &[])?["data"][0]["id"]
-            .as_str()
-            .ok_or_else(|| anyhow!("no storefront"))?
-            .to_string();
+        c.storefront = c.api_get("/v1/me/storefront", &[])?["data"][0]["id"].as_str().ok_or_else(|| anyhow!("no storefront"))?.to_string();
         Ok(c)
     }
 
@@ -264,10 +256,7 @@ impl Client {
 
     /// The first catalogue song for a search term: (id, "Artist - Title").
     pub fn search_song(&self, term: &str) -> Result<(String, String)> {
-        let v = self.api_get(
-            &format!("/v1/catalog/{}/search", self.storefront),
-            &[("term", term), ("types", "songs"), ("limit", "1")],
-        )?;
+        let v = self.api_get(&format!("/v1/catalog/{}/search", self.storefront), &[("term", term), ("types", "songs"), ("limit", "1")])?;
         let s = &v["results"]["songs"]["data"][0];
         let id = s["id"].as_str().ok_or_else(|| anyhow!("no song found for {term:?}"))?;
         Ok((id.to_string(), label(&s["attributes"])))
@@ -280,21 +269,14 @@ impl Client {
 
     /// The web player's stream source for a catalogue song.
     pub fn web_playback(&self, adam_id: &str) -> Result<Vec<Asset>> {
-        let mut resp = self
-            .authed_post(WEB_PLAYBACK)
-            .send_json(&json!({ "salableAdamId": adam_id }))
-            .context("webPlayback")?;
+        let mut resp = self.authed_post(WEB_PLAYBACK).send_json(json!({ "salableAdamId": adam_id })).context("webPlayback")?;
         let status = resp.status().as_u16();
         let text = resp.body_mut().read_to_string()?;
-        let v: Value = serde_json::from_str(&text)
-            .with_context(|| format!("webPlayback HTTP {status}: {}", clip(&text, 200)))?;
-        let assets = v["songList"][0]["assets"].as_array().ok_or_else(|| {
-            anyhow!("webPlayback HTTP {status}: no assets (failureType {}, {})", v["failureType"], v["customerMessage"])
-        })?;
-        Ok(assets
-            .iter()
-            .filter_map(|a| Some(Asset { flavor: a["flavor"].as_str()?.into(), url: a["URL"].as_str()?.into() }))
-            .collect())
+        let v: Value = serde_json::from_str(&text).with_context(|| format!("webPlayback HTTP {status}: {}", clip(&text, 200)))?;
+        let assets = v["songList"][0]["assets"]
+            .as_array()
+            .ok_or_else(|| anyhow!("webPlayback HTTP {status}: no assets (failureType {}, {})", v["failureType"], v["customerMessage"]))?;
+        Ok(assets.iter().filter_map(|a| Some(Asset { flavor: a["flavor"].as_str()?.into(), url: a["URL"].as_str()?.into() })).collect())
     }
 
     /// An authenticated JSON POST to one of Apple's playback URLs outside the API (the radio key
@@ -315,7 +297,7 @@ impl Client {
     pub fn license(&self, adam_id: &str, key_uri: &str, challenge_b64: &str) -> Result<Vec<u8>> {
         let mut resp = self
             .authed_post(LICENSE)
-            .send_json(&json!({
+            .send_json(json!({
                 "challenge": challenge_b64,
                 "key-system": "com.microsoft.playready",
                 "uri": key_uri,
@@ -326,11 +308,11 @@ impl Client {
             .context("license request")?;
         let status = resp.status().as_u16();
         let text = resp.body_mut().read_to_string()?;
-        let v: Value = serde_json::from_str(&text)
-            .with_context(|| format!("license HTTP {status}: {}", clip(&text, 200)))?;
-        let lic = v["license"].as_str().filter(|s| !s.is_empty()).ok_or_else(|| {
-            anyhow!("license HTTP {status}: no license (status {}, errorCode {})", v["status"], v["errorCode"])
-        })?;
+        let v: Value = serde_json::from_str(&text).with_context(|| format!("license HTTP {status}: {}", clip(&text, 200)))?;
+        let lic = v["license"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| anyhow!("license HTTP {status}: no license (status {}, errorCode {})", v["status"], v["errorCode"]))?;
         Ok(base64::engine::general_purpose::STANDARD.decode(lic)?)
     }
 
@@ -472,10 +454,7 @@ fn scrape_dev_token(http: &ureq::Agent) -> Result<String> {
         let mut from = 0;
         while let Some(p) = js[from..].find("eyJ") {
             let start = from + p;
-            let tok: String = js[start..]
-                .chars()
-                .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
-                .collect();
+            let tok: String = js[start..].chars().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')).collect();
             from = start + tok.len().max(3);
             if tok.matches('.').count() == 2 && claims(&tok).is_some_and(|c| c["iss"] == "AMPWebPlay") {
                 return Ok(tok);

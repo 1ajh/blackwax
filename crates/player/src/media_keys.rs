@@ -187,8 +187,8 @@ mod platform {
     use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
     use windows::Win32::System::WinRT::{ISystemMediaTransportControlsInterop, RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED};
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, DispatchMessageW, GetMessageW, PostMessageW, TranslateMessage, MSG, WM_APP,
-        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+        CreateWindowExW, DestroyWindow, DispatchMessageW, GetMessageW, PostMessageW, TranslateMessage, MSG, WM_APP, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_POPUP,
     };
 
     pub(super) use windows::Win32::UI::WindowsAndMessaging::WM_QUIT;
@@ -261,7 +261,9 @@ mod platform {
     /// is never shown (no WS_VISIBLE, no ShowWindow), and as a tool window that cannot be
     /// activated it would stay out of the taskbar and Alt+Tab even if something showed it.
     fn create_window() -> windows::core::Result<HWND> {
-        unsafe { CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("STATIC"), w!("Blackwax"), WS_POPUP, 0, 0, 0, 0, None, None, None, None) }
+        unsafe {
+            CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("STATIC"), w!("Blackwax"), WS_POPUP, 0, 0, 0, 0, None, None, None, None)
+        }
     }
 
     /// The thread's message loop. Blocks until a message comes: a change to show, WM_QUIT, or

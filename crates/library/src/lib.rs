@@ -136,14 +136,11 @@ impl Library {
     /// matters.
     pub fn open(path: &Path) -> Result<Library> {
         if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-            std::fs::create_dir_all(dir)
-                .with_context(|| format!("creating {}", dir.display()))?;
+            std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
         }
         match Self::open_file(path) {
             Err(e) if is_damaged(&e) => {
-                set_aside(path).with_context(|| {
-                    format!("moving aside the damaged library at {} ({e:#})", path.display())
-                })?;
+                set_aside(path).with_context(|| format!("moving aside the damaged library at {} ({e:#})", path.display()))?;
                 Self::open_file(path)
             }
             opened => opened,
@@ -172,10 +169,9 @@ impl Library {
     pub fn open_read_only(path: &Path) -> Result<Library> {
         use rusqlite::OpenFlags;
         let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-        let conn = Connection::open_with_flags(path, flags)
-            .with_context(|| format!("opening the library at {} for reading", path.display()))?;
-        schema::configure_read_only(&conn)
-            .with_context(|| format!("reading the library at {}", path.display()))?;
+        let conn =
+            Connection::open_with_flags(path, flags).with_context(|| format!("opening the library at {} for reading", path.display()))?;
+        schema::configure_read_only(&conn).with_context(|| format!("reading the library at {}", path.display()))?;
         let version: i64 = conn
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .with_context(|| format!("reading the library at {}", path.display()))?;
@@ -231,8 +227,7 @@ impl Library {
     }
 
     fn open_file(path: &Path) -> Result<Library> {
-        let conn = Connection::open(path)
-            .with_context(|| format!("opening the library at {}", path.display()))?;
+        let conn = Connection::open(path).with_context(|| format!("opening the library at {}", path.display()))?;
         Self::init(conn)
     }
 
@@ -246,14 +241,8 @@ impl Library {
         let base = std::env::var_os("LOCALAPPDATA")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
-            .or_else(|| {
-                std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()).map(PathBuf::from)
-            })
-            .or_else(|| {
-                std::env::var_os("HOME")
-                    .filter(|v| !v.is_empty())
-                    .map(|h| PathBuf::from(h).join(".local").join("share"))
-            })
+            .or_else(|| std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()).map(PathBuf::from))
+            .or_else(|| std::env::var_os("HOME").filter(|v| !v.is_empty()).map(|h| PathBuf::from(h).join(".local").join("share")))
             .unwrap_or_else(|| PathBuf::from("."));
         base.join("blackwax").join("library.db")
     }
@@ -268,11 +257,7 @@ impl Library {
     /// Replaces the whole library with what `source` returns. Everything is fetched first, then
     /// written in one transaction: on any error nothing changes, and other connections keep
     /// reading the previous contents until the commit.
-    pub fn sync(
-        &mut self,
-        source: &dyn LibrarySource,
-        progress: &mut dyn FnMut(SyncProgress),
-    ) -> Result<SyncStats> {
+    pub fn sync(&mut self, source: &dyn LibrarySource, progress: &mut dyn FnMut(SyncProgress)) -> Result<SyncStats> {
         let stats = sync::sync(&mut self.conn, source, progress);
         // This connection's own commits leave its `data_version` as it was: the album index
         // cannot notice them, so it is dropped here (rebuilt by the next album search).
@@ -349,8 +334,7 @@ impl Library {
 
     /// Number of songs in the library.
     pub fn song_count(&self) -> Result<usize> {
-        let mut stmt =
-            self.conn.prepare_cached("SELECT value FROM meta WHERE key = 'song_count'")?;
+        let mut stmt = self.conn.prepare_cached("SELECT value FROM meta WHERE key = 'song_count'")?;
         let n: Option<i64> = stmt.query_row([], |r| r.get(0)).optional()?;
         Ok(n.unwrap_or(0).max(0) as usize)
     }
@@ -415,8 +399,7 @@ impl Library {
             ", album_key FROM songs WHERE album_key >= ?1 AND album_key < ?2 \
              ORDER BY album_key, coalesce(disc_number, 1), coalesce(track_number, 4294967296), id"
         ))?;
-        let shared =
-            |other: &str| fold::contains_words(other, artist) || fold::contains_words(artist, other);
+        let shared = |other: &str| fold::contains_words(other, artist) || fold::contains_words(artist, other);
         let mut rows = stmt.query(params![lo, hi])?;
         let mut out = Vec::new();
         let mut folded = String::new();
@@ -448,8 +431,7 @@ impl Library {
     /// The row id of the one library album filed under `key`; with several (same title and
     /// artist), the one from `year`. None when that does not pick exactly one.
     fn album_by_key(&self, key: &str, year: Option<u16>) -> Result<Option<i64>> {
-        let mut stmt =
-            self.conn.prepare_cached("SELECT id, year FROM albums WHERE key = ?1 ORDER BY id")?;
+        let mut stmt = self.conn.prepare_cached("SELECT id, year FROM albums WHERE key = ?1 ORDER BY id")?;
         let mut rows = stmt.query([key])?;
         let (mut first, mut count) = (None, 0usize);
         let (mut same_year, mut same_year_count) = (None, 0usize);
@@ -516,9 +498,7 @@ impl Library {
         for sql in [BY_LIBRARY_ID, BY_CATALOG_ID] {
             let mut stmt = self.conn.prepare_cached(sql)?;
             // Decoded straight from SQLite's buffer: the blob is never copied.
-            let found = stmt
-                .query_row([playlist_library_id], |r| Ok(codec::decode(r.get_ref(0)?.as_blob()?)))
-                .optional()?;
+            let found = stmt.query_row([playlist_library_id], |r| Ok(codec::decode(r.get_ref(0)?.as_blob()?))).optional()?;
             if let Some(songs) = found {
                 return songs.with_context(|| format!("reading playlist {playlist_library_id}"));
             }
@@ -529,8 +509,7 @@ impl Library {
     /// When the last successful sync committed, as ISO 8601 UTC (`2026-12-12T09:30:00Z`); None
     /// before the first sync.
     pub fn last_synced(&self) -> Result<Option<String>> {
-        let mut stmt =
-            self.conn.prepare_cached("SELECT value FROM meta WHERE key = 'last_synced'")?;
+        let mut stmt = self.conn.prepare_cached("SELECT value FROM meta WHERE key = 'last_synced'")?;
         Ok(stmt.query_row([], |r| r.get(0)).optional()?)
     }
 }
@@ -600,10 +579,7 @@ pub(crate) fn row_to_album(r: &Row<'_>) -> rusqlite::Result<Album> {
     })
 }
 
-pub(crate) fn collect<T>(
-    rows: impl Iterator<Item = rusqlite::Result<T>>,
-    capacity: usize,
-) -> Result<Vec<T>> {
+pub(crate) fn collect<T>(rows: impl Iterator<Item = rusqlite::Result<T>>, capacity: usize) -> Result<Vec<T>> {
     let mut out = Vec::with_capacity(capacity.min(8192));
     for row in rows {
         out.push(row?);

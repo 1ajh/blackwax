@@ -7,8 +7,8 @@ mod common;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use common::*;
 use blackwax_library::{fold, Album, Library};
+use common::*;
 
 fn sync(lib: &mut Library, source: &FakeSource) {
     lib.sync(source, &mut |_| {}).expect("sync");
@@ -72,11 +72,11 @@ fn title_matches_rank_above_artist_only_ones_then_shorter_titles() {
 
     // Several terms: each scores the best column it hit; fewer artist-only terms come first.
     let lib = with_albums(vec![
-        album("1", "Gold", "ABBA", None),                     // gold title, abba artist: 1
-        album("2", "ABBA Gold Hits", "Tribute Band", None),   // both in the title: 0
-        album("3", "Arrival", "ABBA Gold Orchestra", None),   // both artist only: 2
-        album("4", "Golden ABBA", "ABBA", None),              // both in the title: 0, shorter
-        album("5", "Gold", "Someone", None),                  // no abba: excluded
+        album("1", "Gold", "ABBA", None),                   // gold title, abba artist: 1
+        album("2", "ABBA Gold Hits", "Tribute Band", None), // both in the title: 0
+        album("3", "Arrival", "ABBA Gold Orchestra", None), // both artist only: 2
+        album("4", "Golden ABBA", "ABBA", None),            // both in the title: 0, shorter
+        album("5", "Gold", "Someone", None),                // no abba: excluded
     ]);
     assert_eq!(found(&lib, "abba gold", 10), ["Golden ABBA", "ABBA Gold Hits", "Gold", "Arrival"]);
     assert_eq!(found(&lib, "gold abba", 10), found(&lib, "abba gold", 10), "term order does not matter");
@@ -112,10 +112,9 @@ fn album_search_folds_like_song_search() {
 fn empty_queries_zero_limits_and_too_many_terms_find_no_albums() {
     let _g = serial();
     let words = [
-        "alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india",
-        "juliet", "kilo", "lima", "mike", "november", "oscar", "papa", "quebec", "romeo",
-        "sierra", "tango", "uniform", "victor", "whiskey", "xray", "yankee", "zulu", "one",
-        "two", "three", "four", "five", "six", "seven",
+        "alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliet", "kilo", "lima", "mike", "november",
+        "oscar", "papa", "quebec", "romeo", "sierra", "tango", "uniform", "victor", "whiskey", "xray", "yankee", "zulu", "one", "two",
+        "three", "four", "five", "six", "seven",
     ];
     let long_title = words.join(" ");
     let lib = with_albums(vec![album("1", &long_title, "Band", None), album("2", "Other", "B", None)]);
@@ -179,13 +178,14 @@ fn owned_albums_are_found_by_catalogue_id_or_by_folded_title_and_artist() {
             ..FakeSource::default()
         },
     );
-    let apple = |id: &str, name: &str, artist: &str| Album { catalog_id: Some(id.into()), library_id: None, ..album("x", name, artist, None) };
+    let apple =
+        |id: &str, name: &str, artist: &str| Album { catalog_id: Some(id.into()), library_id: None, ..album("x", name, artist, None) };
     let asked = [
         apple("ca1", "The Wall (Remastered)", "Pink Floyd"), // its catalogue id
         apple("am2", "HOMOGENIC", "Bjork"),                  // folded title and artist
         apple("am3", "Animals!", "pink floyd"),
-        apple("am4", "Meddle", "Pink Floyd"),                // not in the library
-        apple("am5", "The Wall", "Roger Waters"),            // another artist's
+        apple("am4", "Meddle", "Pink Floyd"),     // not in the library
+        apple("am5", "The Wall", "Roger Waters"), // another artist's
     ];
     assert_eq!(writer.owned_albums(&asked).unwrap(), [true, true, true, false, false]);
     assert!(writer.owned_albums(&[]).unwrap().is_empty());
@@ -245,11 +245,7 @@ impl Reference {
         }
         hits.sort_by(|&(sa, a), &(sb, b)| {
             let (x, y) = (&self.rows[a], &self.rows[b]);
-            sa.cmp(&sb)
-                .then(x.2.cmp(&y.2))
-                .then_with(|| x.3.cmp(&y.3))
-                .then_with(|| x.4.cmp(&y.4))
-                .then(a.cmp(&b))
+            sa.cmp(&sb).then(x.2.cmp(&y.2)).then_with(|| x.3.cmp(&y.3)).then_with(|| x.4.cmp(&y.4)).then(a.cmp(&b))
         });
         hits.into_iter().take(limit).map(|(_, i)| i).collect()
     }
@@ -308,8 +304,7 @@ fn big() -> Big {
 fn album_search_over_the_big_library_agrees_with_a_brute_force_reference() {
     let _g = serial();
     let Big { lib, albums, queries } = big();
-    let position: HashMap<&str, usize> =
-        albums.iter().enumerate().map(|(i, a)| (a.library_id.as_deref().unwrap(), i)).collect();
+    let position: HashMap<&str, usize> = albums.iter().enumerate().map(|(i, a)| (a.library_id.as_deref().unwrap(), i)).collect();
     let reference = Reference::new(&albums);
     let first = lib.search_albums(&queries[0], 25).unwrap();
     let mut nonempty = 0;

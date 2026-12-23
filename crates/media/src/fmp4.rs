@@ -55,10 +55,7 @@ pub struct Sample {
 pub enum Codec {
     /// H.264 (`avc1`, `avc3`): the `avcC`'s sequence and picture parameter sets as Annex B, and
     /// the size of the length prefixes of the samples' NAL units.
-    Avc {
-        parameter_sets: Vec<u8>,
-        length_size: u8,
-    },
+    Avc { parameter_sets: Vec<u8>, length_size: u8 },
     /// AAC (`mp4a` with an MPEG-4 audio object type): the `AudioSpecificConfig`.
     Aac { config: Vec<u8> },
     /// Any other sample entry, by its (original) format.
@@ -126,8 +123,8 @@ const SAMPLE_IS_NON_SYNC: u32 = 0x1_0000;
 /// The box types a stream may have at its top level (ISO/IEC 14496-12's file-level boxes, and
 /// `styp`, `sidx`, `ssix`, `prft` and `emsg` of the byte stream format and DASH).
 const TOP_LEVEL: [&[u8; 4]; 17] = [
-    b"ftyp", b"pdin", b"bloc", b"moov", b"moof", b"mfra", b"mdat", b"free", b"skip", b"meta",
-    b"meco", b"styp", b"sidx", b"ssix", b"prft", b"uuid", b"emsg",
+    b"ftyp", b"pdin", b"bloc", b"moov", b"moof", b"mfra", b"mdat", b"free", b"skip", b"meta", b"meco", b"styp", b"sidx", b"ssix", b"prft",
+    b"uuid", b"emsg",
 ];
 
 impl SampleReader {
@@ -138,10 +135,7 @@ impl SampleReader {
     /// A reader that hands samples over as the segment stores them (H.264 keeps its length
     /// prefixes, for a decoder configured from the `avcC` itself).
     pub fn raw() -> SampleReader {
-        SampleReader {
-            raw: true,
-            ..SampleReader::default()
-        }
+        SampleReader { raw: true, ..SampleReader::default() }
     }
 
     /// The last initialization segment's `moov` box (empty before one).
@@ -296,10 +290,7 @@ impl SampleReader {
         if matches!(&etyp, b"encv" | b"enca") {
             let (_, _, original, protection) = cenc::read_sinf(b, es, ee, eh, video)?;
             format = original;
-            encryption = Some(TrackEncryption {
-                scheme: protection.scheme,
-                key_id: protection.kid,
-            });
+            encryption = Some(TrackEncryption { scheme: protection.scheme, key_id: protection.kid });
             self.protection.insert(id, protection);
         }
         let body = es + eh;
@@ -364,15 +355,9 @@ impl SampleReader {
             let Some(track) = self.tracks.iter().find(|t| t.id == id) else {
                 continue;
             };
-            let protection = traf
-                .track
-                .as_ref()
-                .filter(|t| t.protected && matches!(t.scheme, Scheme::Cenc | Scheme::Cbcs));
-            let mut decode = traf
-                .decode_time
-                .unwrap_or_else(|| self.next_decode.get(&id).copied().unwrap_or(0));
-            let to_100ns =
-                |v: i64| (v as i128 * 10_000_000 / track.timescale.max(1) as i128) as i64;
+            let protection = traf.track.as_ref().filter(|t| t.protected && matches!(t.scheme, Scheme::Cenc | Scheme::Cbcs));
+            let mut decode = traf.decode_time.unwrap_or_else(|| self.next_decode.get(&id).copied().unwrap_or(0));
+            let to_100ns = |v: i64| (v as i128 * 10_000_000 / track.timescale.max(1) as i128) as i64;
             for s in &traf.samples {
                 let time = decode as i64 + s.composition_offset as i64 - track.start;
                 let decode_time = decode as i64 - track.start;
@@ -381,24 +366,15 @@ impl SampleReader {
                     continue;
                 };
                 let depends_on_others = (s.flags >> 24) & 3 == 1;
-                let mut key =
-                    s.flags & SAMPLE_IS_NON_SYNC == 0 && !(track.video && depends_on_others);
+                let mut key = s.flags & SAMPLE_IS_NON_SYNC == 0 && !(track.video && depends_on_others);
                 let mut encryption = protection.map(|p| {
-                    let iv_len = if p.iv_size > 0 {
-                        p.iv_size as usize
-                    } else {
-                        p.constant_iv.as_ref().map_or(16, |c| c.len().min(16))
-                    };
+                    let iv_len = if p.iv_size > 0 { p.iv_size as usize } else { p.constant_iv.as_ref().map_or(16, |c| c.len().min(16)) };
                     SampleEncryption {
                         cbc: p.scheme == Scheme::Cbcs,
                         crypt_skip: (p.crypt as u32, p.skip as u32),
                         key_id: p.kid,
                         iv: s.iv[..iv_len].to_vec(),
-                        subsamples: s
-                            .subsamples
-                            .iter()
-                            .map(|&(c, e)| (c as u32, e as u32))
-                            .collect(),
+                        subsamples: s.subsamples.iter().map(|&(c, e)| (c as u32, e as u32)).collect(),
                     }
                 });
                 let data = match &track.codec {
@@ -408,21 +384,13 @@ impl SampleReader {
                         }
                         data.to_vec()
                     }
-                    Codec::Avc {
-                        parameter_sets,
-                        length_size,
-                    } => {
+                    Codec::Avc { parameter_sets, length_size } => {
                         // The NAL units say whether this is a random access point (an IDR
                         // picture), whatever the container's flags say.
                         if let Some(idr) = avc_idr(data, *length_size as usize) {
                             key = idr;
                         }
-                        avc_sample(
-                            data,
-                            *length_size as usize,
-                            if key { parameter_sets } else { &[] },
-                            encryption.as_mut(),
-                        )
+                        avc_sample(data, *length_size as usize, if key { parameter_sets } else { &[] }, encryption.as_mut())
                     }
                     _ => data.to_vec(),
                 };
@@ -482,10 +450,7 @@ fn read_avcc(c: &[u8]) -> Option<Codec> {
             p += 2 + len;
         }
     }
-    Some(Codec::Avc {
-        parameter_sets,
-        length_size,
-    })
+    Some(Codec::Avc { parameter_sets, length_size })
 }
 
 /// An MPEG-4 descriptor at `p` (ISO/IEC 14496-1 8.3.3): its tag and body.
@@ -552,12 +517,7 @@ fn avc_idr(data: &[u8], length_size: usize) -> Option<bool> {
 /// An H.264 sample as Annex B: each NAL unit's length prefix becomes a start code, and `params`
 /// (Annex B already) go first. The subsample map grows by every byte added to a clear range; when
 /// a prefix is not in the clear, or the lengths do not add up, the sample stays as it is.
-fn avc_sample(
-    data: &[u8],
-    length_size: usize,
-    params: &[u8],
-    encryption: Option<&mut SampleEncryption>,
-) -> Vec<u8> {
+fn avc_sample(data: &[u8], length_size: usize, params: &[u8], encryption: Option<&mut SampleEncryption>) -> Vec<u8> {
     let mut grow = Vec::new();
     let subsamples = encryption.as_ref().map(|e| &e.subsamples[..]);
     if length_size == 0 || length_size == 3 || subsamples.is_some_and(|s| s.is_empty()) {
@@ -628,13 +588,7 @@ mod tests {
     fn length_prefixes_become_start_codes_and_the_clear_bytes_follow() {
         // Two NAL units with 2-byte prefixes, each prefix and a byte of header in the clear.
         let data = [0, 3, 0x65, 1, 2, 0, 2, 0x41, 9];
-        let mut e = SampleEncryption {
-            cbc: false,
-            crypt_skip: (0, 0),
-            key_id: [0; 16],
-            iv: vec![0; 8],
-            subsamples: vec![(3, 2), (3, 1)],
-        };
+        let mut e = SampleEncryption { cbc: false, crypt_skip: (0, 0), key_id: [0; 16], iv: vec![0; 8], subsamples: vec![(3, 2), (3, 1)] };
         let params = [0, 0, 0, 1, 0x67, 0, 0, 0, 1, 0x68];
         let out = avc_sample(&data, 2, &params, Some(&mut e));
         let mut want = params.to_vec();
@@ -651,35 +605,17 @@ mod tests {
     /// A one-track (video, id 1, timescale 1000) initialization segment, `encv` with `cenc` when
     /// `protected`.
     fn init(protected: bool) -> Vec<u8> {
-        let tkhd = full(
-            b"tkhd",
-            0,
-            3,
-            &[&[0u8; 8][..], &1u32.to_be_bytes(), &[0; 68]].concat(),
-        );
-        let mdhd = full(
-            b"mdhd",
-            0,
-            0,
-            &[&[0u8; 8][..], &1000u32.to_be_bytes(), &[0; 8]].concat(),
-        );
+        let tkhd = full(b"tkhd", 0, 3, &[&[0u8; 8][..], &1u32.to_be_bytes(), &[0; 68]].concat());
+        let mdhd = full(b"mdhd", 0, 0, &[&[0u8; 8][..], &1000u32.to_be_bytes(), &[0; 8]].concat());
         let hdlr = full(b"hdlr", 0, 0, &[&[0u8; 4][..], b"vide", &[0; 13]].concat());
-        let avcc = bx(
-            b"avcC",
-            &[1, 0x64, 0, 0x1e, 0xff, 0xe1, 0, 2, 0x67, 1, 1, 0, 1, 0x68],
-        );
+        let avcc = bx(b"avcC", &[1, 0x64, 0, 0x1e, 0xff, 0xe1, 0, 2, 0x67, 1, 1, 0, 1, 0x68]);
         let mut entry = vec![0u8; 78];
         entry[24..26].copy_from_slice(&640u16.to_be_bytes());
         entry[26..28].copy_from_slice(&360u16.to_be_bytes());
         entry.extend_from_slice(&avcc);
         let typ = if protected {
             let frma = bx(b"frma", b"avc1");
-            let schm = full(
-                b"schm",
-                0,
-                0,
-                &[&b"cenc"[..], &0x10000u32.to_be_bytes()].concat(),
-            );
+            let schm = full(b"schm", 0, 0, &[&b"cenc"[..], &0x10000u32.to_be_bytes()].concat());
             let tenc = full(b"tenc", 0, 0, &[&[0u8, 0, 1, 8][..], &[7; 16]].concat());
             let sinf = bx(b"sinf", &[frma, schm, bx(b"schi", &tenc)].concat());
             entry.extend_from_slice(&sinf);
@@ -687,37 +623,14 @@ mod tests {
         } else {
             b"avc1"
         };
-        let stsd = full(
-            b"stsd",
-            0,
-            0,
-            &[&1u32.to_be_bytes()[..], &bx(typ, &entry)].concat(),
-        );
+        let stsd = full(b"stsd", 0, 0, &[&1u32.to_be_bytes()[..], &bx(typ, &entry)].concat());
         let stbl = bx(b"stbl", &stsd);
         let minf = bx(b"minf", &stbl);
-        let elst = full(
-            b"elst",
-            0,
-            0,
-            &[
-                &1u32.to_be_bytes()[..],
-                &0u32.to_be_bytes(),
-                &40i32.to_be_bytes(),
-                &0x10000u32.to_be_bytes(),
-            ]
-            .concat(),
-        );
+        let elst =
+            full(b"elst", 0, 0, &[&1u32.to_be_bytes()[..], &0u32.to_be_bytes(), &40i32.to_be_bytes(), &0x10000u32.to_be_bytes()].concat());
         let mdia = bx(b"mdia", &[mdhd, hdlr, minf].concat());
         let trak = bx(b"trak", &[tkhd, bx(b"edts", &elst), mdia].concat());
-        let trex = full(
-            b"trex",
-            0,
-            0,
-            &[1u32, 1, 40, 0, SAMPLE_IS_NON_SYNC]
-                .iter()
-                .flat_map(|v| v.to_be_bytes())
-                .collect::<Vec<_>>(),
-        );
+        let trex = full(b"trex", 0, 0, &[1u32, 1, 40, 0, SAMPLE_IS_NON_SYNC].iter().flat_map(|v| v.to_be_bytes()).collect::<Vec<_>>());
         let moov = bx(b"moov", &[trak, bx(b"mvex", &trex)].concat());
         [bx(b"ftyp", b"isom\0\0\0\0"), moov].concat()
     }
@@ -781,26 +694,11 @@ mod tests {
                 panic!("tracks first");
             };
             let t = &tracks[0];
-            assert_eq!(
-                (t.id, t.video, t.timescale, t.width, t.height),
-                (1, true, 1000, 640, 360)
-            );
+            assert_eq!((t.id, t.video, t.timescale, t.width, t.height), (1, true, 1000, 640, 360));
             assert_eq!(t.start, 40);
-            assert_eq!(
-                t.encryption,
-                Some(TrackEncryption {
-                    scheme: Scheme::Cenc,
-                    key_id: [7; 16]
-                })
-            );
+            assert_eq!(t.encryption, Some(TrackEncryption { scheme: Scheme::Cenc, key_id: [7; 16] }));
             let params = vec![0, 0, 0, 1, 0x67, 1, 0, 0, 0, 1, 0x68];
-            assert_eq!(
-                t.codec,
-                Codec::Avc {
-                    parameter_sets: params.clone(),
-                    length_size: 4
-                }
-            );
+            assert_eq!(t.codec, Codec::Avc { parameter_sets: params.clone(), length_size: 4 });
             let Output::Sample(1, first) = &out[1] else {
                 panic!("a sample of track 1");
             };
@@ -808,15 +706,9 @@ mod tests {
                 panic!("a sample of track 1");
             };
             // Times: (1000 + 80 - 40) ms, then (1040 + 0 - 40) ms; 40 ms each.
-            assert_eq!(
-                (first.time, first.duration, first.key),
-                (10_400_000, 400_000, true)
-            );
+            assert_eq!((first.time, first.duration, first.key), (10_400_000, 400_000, true));
             assert_eq!((second.time, second.key), (10_000_000, false));
-            assert_eq!(
-                first.data,
-                [&params[..], &[0, 0, 0, 1, 0x65, 0xaa, 0xbb]].concat()
-            );
+            assert_eq!(first.data, [&params[..], &[0, 0, 0, 1, 0x65, 0xaa, 0xbb]].concat());
             assert_eq!(second.data, vec![0, 0, 0, 1, 0x41, 0xcc]);
             let e = first.encryption.as_ref().unwrap();
             assert_eq!((e.iv.clone(), e.key_id), (vec![1; 8], [7; 16]));
@@ -848,24 +740,12 @@ mod tests {
         let dir = std::path::Path::new(&wpt).join("encrypted-media/content");
         let keys: HashMap<KeyId, [u8; 16]> = [
             (
-                [
-                    0xad, 0x13, 0xf9, 0xea, 0x2b, 0xe6, 0x98, 0xb8, 0x75, 0xf5, 0x04, 0xa8, 0xe3,
-                    0xcc, 0xea, 0x64,
-                ],
-                [
-                    0xbe, 0x7d, 0xf8, 0xa3, 0x66, 0x7a, 0x6a, 0x8f, 0xd5, 0x64, 0xd0, 0xed, 0x81,
-                    0x33, 0x9a, 0x95,
-                ],
+                [0xad, 0x13, 0xf9, 0xea, 0x2b, 0xe6, 0x98, 0xb8, 0x75, 0xf5, 0x04, 0xa8, 0xe3, 0xcc, 0xea, 0x64],
+                [0xbe, 0x7d, 0xf8, 0xa3, 0x66, 0x7a, 0x6a, 0x8f, 0xd5, 0x64, 0xd0, 0xed, 0x81, 0x33, 0x9a, 0x95],
             ),
             (
-                [
-                    0x55, 0x8e, 0xe5, 0x41, 0xb9, 0x0a, 0xb2, 0xf3, 0x95, 0x0d, 0x00, 0xad, 0xe3,
-                    0x76, 0x0d, 0x45,
-                ],
-                [
-                    0x91, 0x03, 0x92, 0x63, 0x01, 0x6d, 0xa6, 0x35, 0x77, 0x0d, 0x57, 0xdb, 0x92,
-                    0xf9, 0x8b, 0xd0,
-                ],
+                [0x55, 0x8e, 0xe5, 0x41, 0xb9, 0x0a, 0xb2, 0xf3, 0x95, 0x0d, 0x00, 0xad, 0xe3, 0x76, 0x0d, 0x45],
+                [0x91, 0x03, 0x92, 0x63, 0x01, 0x6d, 0xa6, 0x35, 0x77, 0x0d, 0x57, 0xdb, 0x92, 0xf9, 0x8b, 0xd0],
             ),
         ]
         .into_iter()
@@ -880,16 +760,8 @@ mod tests {
             (r.tracks().to_vec(), out)
         };
         for (enc, clear, video) in [
-            (
-                "video_512x288_h264-360k_enc_dashinit.mp4",
-                "video_512x288_h264-360k_clear_dashinit.mp4",
-                true,
-            ),
-            (
-                "audio_aac-lc_128k_enc_dashinit.mp4",
-                "audio_aac-lc_128k_dashinit.mp4",
-                false,
-            ),
+            ("video_512x288_h264-360k_enc_dashinit.mp4", "video_512x288_h264-360k_clear_dashinit.mp4", true),
+            ("audio_aac-lc_128k_enc_dashinit.mp4", "audio_aac-lc_128k_dashinit.mp4", false),
         ] {
             let (tracks, enc) = read(enc);
             let (clear_tracks, clear) = read(clear);
@@ -920,16 +792,10 @@ mod tests {
                 let x = e.encryption.as_ref().expect("encrypted");
                 assert!(!x.cbc);
                 let key = keys[&x.key_id];
-                let cipher = <aes::Aes128 as aes::cipher::KeyInit>::new(
-                    aes::cipher::generic_array::GenericArray::from_slice(&key),
-                );
+                let cipher = <aes::Aes128 as aes::cipher::KeyInit>::new(aes::cipher::generic_array::GenericArray::from_slice(&key));
                 let mut iv = [0u8; 16];
                 iv[..x.iv.len()].copy_from_slice(&x.iv);
-                let subs: Vec<(usize, usize)> = x
-                    .subsamples
-                    .iter()
-                    .map(|&(c, e)| (c as usize, e as usize))
-                    .collect();
+                let subs: Vec<(usize, usize)> = x.subsamples.iter().map(|&(c, e)| (c as usize, e as usize)).collect();
                 cenc::decrypt_cenc(&cipher, &iv, &subs, &mut data);
                 assert_eq!(data, c.data, "sample at {}", c.time);
                 assert_eq!((e.time, e.duration, e.key), (c.time, c.duration, c.key));

@@ -161,7 +161,15 @@ fn the_stream_and_its_key_server_are_apples_https_urls() {
     for ok in ["https://apple.com/x", "https://a.b.apple.com/x?y=1", "https://LINEAR.TV.APPLE.COM/v1"] {
         assert!(apple_https(ok).is_ok(), "{ok}");
     }
-    for bad in ["http://apple.com/x", "https://apple.com.example/x", "https://notapple.com/x", "https://user@apple.com/x", "https://apple.com:8443/x", "https:///x", "ftp://apple.com/"] {
+    for bad in [
+        "http://apple.com/x",
+        "https://apple.com.example/x",
+        "https://notapple.com/x",
+        "https://user@apple.com/x",
+        "https://apple.com:8443/x",
+        "https:///x",
+        "ftp://apple.com/",
+    ] {
         assert!(apple_https(bad).is_err(), "{bad}");
     }
 }
@@ -205,11 +213,14 @@ fn the_network_glue_asks_for_the_station_then_its_assets_and_posts_the_license_t
     let lic = client.radio_license(&s, "data:;base64,AA==", "Q0g=").unwrap();
     assert_eq!(lic, vec![1, 2, 3]);
     let seen = seen.lock().unwrap();
-    assert_eq!(seen.iter().map(|(m, p, _, _)| format!("{m} {p}")).collect::<Vec<_>>(), [
-        "GET /v1/catalog/xx/stations/ra.9100000001",
-        "GET /v1/play/assets",
-        "POST https://test-keys.apple.com/v1/radio/streaming-key-delivery",
-    ]);
+    assert_eq!(
+        seen.iter().map(|(m, p, _, _)| format!("{m} {p}")).collect::<Vec<_>>(),
+        [
+            "GET /v1/catalog/xx/stations/ra.9100000001",
+            "GET /v1/play/assets",
+            "POST https://test-keys.apple.com/v1/radio/streaming-key-delivery",
+        ]
+    );
     assert!(seen[1].2.contains(&("keyFormat".into(), "web".into())));
     assert!(seen[1].2.contains(&("stationHash".into(), "Q2t+/xY=".into())));
     assert_eq!(seen[2].3.as_ref().and_then(|b| b.get("event")).and_then(Value::as_str), Some("beats1"));
@@ -303,7 +314,12 @@ fn budget_a_long_show_page_maps_quickly() {
     let episodes: Vec<String> = (0..100)
         .map(|i| format!(r#"{{"id":"ra.9{i:09}","type":"stations","attributes":{{"name":"Episode {i}","isLive":false,"streamingRadioSubType":"Episode","durationInMillis":3600000,"editorialNotes":{{"standard":"The Test Show"}},"playParams":{{"format":"stream","streamingKind":1}}}}}}"#))
         .collect();
-    let shelf = |n: usize| format!(r#"{{"id":"g{n}","type":"editorial-elements","attributes":{{"name":"Episodes {n}"}},"relationships":{{"contents":{{"data":[{}]}}}}}}"#, episodes.join(","));
+    let shelf = |n: usize| {
+        format!(
+            r#"{{"id":"g{n}","type":"editorial-elements","attributes":{{"name":"Episodes {n}"}},"relationships":{{"contents":{{"data":[{}]}}}}}}"#,
+            episodes.join(",")
+        )
+    };
     let body = format!(
         r#"{{"data":[{{"id":"1","type":"groupings","relationships":{{"tabs":{{"data":[{{"id":"t","type":"editorial-elements","relationships":{{"children":{{"data":[{}]}}}}}}]}}}}}}]}}"#,
         (0..60).map(shelf).collect::<Vec<_>>().join(",")
@@ -336,7 +352,10 @@ fn pins_are_read_as_the_web_app_reads_them() {
 fn pin_and_unpin_are_requests_on_the_library_id_and_never_on_anything_else() {
     let album = Item::Album(Album { library_id: Some("l.TestAlbum1".into()), catalog_id: Some("9100000020".into()), ..Album::default() });
     let pin = pins::pin_request(&album).unwrap();
-    assert_eq!((pin.method, pin.path.as_str(), pin.body.as_ref(), pin.query.len()), (Method::Post, "/v1/me/library/pins/l.TestAlbum1", None, 0));
+    assert_eq!(
+        (pin.method, pin.path.as_str(), pin.body.as_ref(), pin.query.len()),
+        (Method::Post, "/v1/me/library/pins/l.TestAlbum1", None, 0)
+    );
     let unpin = pins::unpin_request(&album).unwrap();
     assert_eq!((unpin.method, unpin.path.as_str()), (Method::Delete, "/v1/me/library/pins/l.TestAlbum1"));
     // Only library items: a catalogue song, a station, a show, a malformed id.
@@ -367,9 +386,8 @@ fn the_pin_glue_sends_what_was_built_to_a_fake_only() {
     client.pin(&song).unwrap();
     client.unpin(&song).unwrap();
     let seen = seen.lock().unwrap();
-    assert_eq!(seen.iter().map(|(m, p, _, b)| format!("{m} {p} {}", b.is_some())).collect::<Vec<_>>(), [
-        "GET /v1/me/library/pins false",
-        "POST /v1/me/library/pins/i.TestSong1 false",
-        "DELETE /v1/me/library/pins/i.TestSong1 false",
-    ]);
+    assert_eq!(
+        seen.iter().map(|(m, p, _, b)| format!("{m} {p} {}", b.is_some())).collect::<Vec<_>>(),
+        ["GET /v1/me/library/pins false", "POST /v1/me/library/pins/i.TestSong1 false", "DELETE /v1/me/library/pins/i.TestSong1 false",]
+    );
 }

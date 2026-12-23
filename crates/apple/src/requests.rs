@@ -93,7 +93,9 @@ pub(crate) fn add_to_library_request(item: &Item) -> Result<Request> {
         Item::Song(s) => ("songs", s.catalog_id.as_deref(), s.library_id.is_some()),
         Item::Album(a) => ("albums", a.catalog_id.as_deref(), false),
         Item::Playlist(p) => ("playlists", p.catalog_id.as_deref(), p.library_id.is_some()),
-        Item::Artist(_) | Item::Station(_) | Item::Category(_) | Item::Show(_) => bail!("only songs, albums and playlists can be added to the library"),
+        Item::Artist(_) | Item::Station(_) | Item::Category(_) | Item::Show(_) => {
+            bail!("only songs, albums and playlists can be added to the library")
+        }
     };
     if in_library {
         bail!("it is already in your library");
@@ -110,7 +112,9 @@ pub(crate) fn delete_from_library_request(item: &Item) -> Result<Request> {
         Item::Song(s) => ("songs", s.library_id.as_deref()),
         Item::Album(a) => ("albums", a.library_id.as_deref()),
         Item::Playlist(p) => ("playlists", p.library_id.as_deref()),
-        Item::Artist(_) | Item::Station(_) | Item::Category(_) | Item::Show(_) => bail!("only songs, albums and playlists can be deleted from the library"),
+        Item::Artist(_) | Item::Station(_) | Item::Category(_) | Item::Show(_) => {
+            bail!("only songs, albums and playlists can be deleted from the library")
+        }
     };
     let id = check_id(id.ok_or_else(|| anyhow!("it is not in your library"))?)?;
     Ok(Request::new(Method::Delete, format!("/v1/me/library/{kind}/{id}")))
@@ -121,10 +125,12 @@ pub(crate) fn delete_from_library_request(item: &Item) -> Result<Request> {
 fn track_refs(songs: &[Song]) -> Vec<Value> {
     songs
         .iter()
-        .filter_map(|s| match (s.library_id.as_deref().filter(|i| check_id(i).is_ok()), s.catalog_id.as_deref().filter(|i| check_id(i).is_ok())) {
-            (Some(id), _) => Some(json!({ "id": id, "type": "library-songs" })),
-            (None, Some(id)) => Some(json!({ "id": id, "type": "songs" })),
-            (None, None) => None,
+        .filter_map(|s| {
+            match (s.library_id.as_deref().filter(|i| check_id(i).is_ok()), s.catalog_id.as_deref().filter(|i| check_id(i).is_ok())) {
+                (Some(id), _) => Some(json!({ "id": id, "type": "library-songs" })),
+                (None, Some(id)) => Some(json!({ "id": id, "type": "songs" })),
+                (None, None) => None,
+            }
         })
         .collect()
 }

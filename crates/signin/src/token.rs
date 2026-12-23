@@ -8,10 +8,6 @@ const COOKIE_PREFIX: &str = "media-user-token=";
 pub(crate) struct Secret(String);
 
 impl Secret {
-    fn with_capacity(n: usize) -> Secret {
-        Secret(String::with_capacity(n))
-    }
-
     pub(crate) fn as_str(&self) -> &str {
         &self.0
     }
@@ -98,4 +94,3 @@ pub(crate) fn scrub(text: &str, token: &str) -> String {
         text.replace(token, "[token]")
     }
 }
-

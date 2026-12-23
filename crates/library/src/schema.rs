@@ -155,10 +155,7 @@ pub fn ensure(conn: &mut Connection) -> Result<()> {
     if version != VERSION {
         drop_everything(&tx)?;
         tx.execute_batch(CREATE).context("creating the library schema")?;
-        tx.execute(
-            "INSERT INTO songs_fts(songs_fts, rank) VALUES ('hashsize', ?1)",
-            [FTS_HASH_BYTES],
-        )?;
+        tx.execute("INSERT INTO songs_fts(songs_fts, rank) VALUES ('hashsize', ?1)", [FTS_HASH_BYTES])?;
         tx.pragma_update(None, "user_version", VERSION)?;
     }
     tx.commit().context("committing the library schema")?;
@@ -178,11 +175,7 @@ fn drop_everything(conn: &Connection) -> Result<()> {
     };
     for (kind, name) in objects {
         let quoted = name.replace('"', "\"\"");
-        let sql = if kind == "view" {
-            format!("DROP VIEW IF EXISTS \"{quoted}\"")
-        } else {
-            format!("DROP TABLE IF EXISTS \"{quoted}\"")
-        };
+        let sql = if kind == "view" { format!("DROP VIEW IF EXISTS \"{quoted}\"") } else { format!("DROP TABLE IF EXISTS \"{quoted}\"") };
         conn.execute_batch(&sql)?;
     }
     Ok(())

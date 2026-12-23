@@ -4,9 +4,7 @@
 use anyhow::{Context, Result};
 use std::path::Path;
 use windows::Win32::Foundation::{LocalFree, HLOCAL};
-use windows::Win32::Security::Cryptography::{
-    CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
-};
+use windows::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
 
 /// Encrypts `secret` into `path`, replacing what is there only once the new file is whole.
 pub fn save(path: &Path, secret: &str) -> Result<()> {

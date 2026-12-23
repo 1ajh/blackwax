@@ -193,9 +193,7 @@ impl Client {
 /// Maps a search response; a type missing from the results is an empty list.
 pub(crate) fn search_results(body: &str) -> Result<SearchResults> {
     let mut v: Value = serde_json::from_str(body).context("search: response is not JSON")?;
-    let mut section = |name: &str| {
-        v.get_mut("results").and_then(|r| r.get_mut(name)).and_then(|s| s.get_mut("data")).map(Value::take)
-    };
+    let mut section = |name: &str| v.get_mut("results").and_then(|r| r.get_mut(name)).and_then(|s| s.get_mut("data")).map(Value::take);
     let songs = wire::items_from_value(section("songs")).into_iter().filter_map(wire::song).collect();
     let albums = wire::items_from_value(section("albums")).into_iter().filter_map(wire::album).collect();
     let artists = wire::items_from_value(section("artists")).into_iter().filter_map(wire::artist).collect();
@@ -207,9 +205,6 @@ pub(crate) fn search_results(body: &str) -> Result<SearchResults> {
 pub(crate) fn lyrics_from_body(body: &str) -> Result<Vec<LyricLine>> {
     let v: Value = serde_json::from_str(body).context("lyrics: response is not JSON")?;
     let attrs = v.get("data").and_then(|d| d.get(0)).and_then(|d| d.get("attributes"));
-    let ttml = attrs
-        .and_then(|a| a.get("ttml").or_else(|| a.get("ttmlLocalizations")))
-        .and_then(Value::as_str)
-        .unwrap_or("");
+    let ttml = attrs.and_then(|a| a.get("ttml").or_else(|| a.get("ttmlLocalizations"))).and_then(Value::as_str).unwrap_or("");
     Ok(parse_ttml(ttml))
 }
