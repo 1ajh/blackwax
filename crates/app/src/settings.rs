@@ -1,0 +1,75 @@
+//! The choices kept between runs, in `%APPDATA%\blackwax\settings.json`.
+
+use anyhow::Result;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub volume: f64,
+    /// The audio output's Windows endpoint id; None is the default output.
+    pub output: Option<String>,
+    /// `#rrggbb`
+    pub accent: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { volume: 0.5, output: None, accent: "#ff7a45".into() }
+    }
+}
+
+pub fn path() -> PathBuf {
+    blackwax_apple::config_dir().join("settings.json")
+}
+
+/// The saved settings, or the defaults where there are none or they cannot be read.
+pub fn load(path: &Path) -> Settings {
+    std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+pub fn save(path: &Path, settings: &Settings) -> Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, serde_json::to_vec_pretty(settings)?)?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}
+
+/// `#rrggbb` as red, green and blue.
+pub fn rgb(hex: &str) -> Option<(u8, u8, u8)> {
+    let digits = hex.strip_prefix('#').filter(|d| d.len() == 6 && d.is_ascii())?;
+    let part = |i: usize| u8::from_str_radix(&digits[i..i + 2], 16).ok();
+    Some((part(0)?, part(2)?, part(4)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_round_trip_and_damage_reads_as_defaults() {
+        let dir = std::env::temp_dir().join(format!("blackwax-settings-{}", std::process::id()));
+        let file = dir.join("settings.json");
+        assert_eq!(load(&file), Settings::default());
+        let s = Settings { volume: 0.25, output: Some("x".into()), accent: "#00ff00".into() };
+        save(&file, &s).unwrap();
+        assert_eq!(load(&file), s);
+        std::fs::write(&file, "{\"volume\": 0.75}").unwrap();
+        assert_eq!(load(&file), Settings { volume: 0.75, ..Settings::default() });
+        std::fs::write(&file, "nonsense").unwrap();
+        assert_eq!(load(&file), Settings::default());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn colours_parse_or_do_not() {
+        assert_eq!(rgb("#ff7a45"), Some((255, 122, 69)));
+        for bad in ["", "ff7a45", "#ff7a4", "#gg0000", "#ééé"] {
+            assert_eq!(rgb(bad), None, "{bad}");
+        }
+    }
+}

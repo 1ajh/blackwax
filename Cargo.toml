@@ -1,9 +1,10 @@
 [workspace]
-resolver = "2"
-members = ["crates/apple", "crates/engine", "crates/library", "crates/media", "crates/net", "crates/player", "crates/protocol", "crates/secrets", "crates/signin"]
+resolver = "3"
+members = ["crates/app", "crates/apple", "crates/engine", "crates/library", "crates/media", "crates/net", "crates/player", "crates/protocol", "crates/secrets", "crates/signin"]
 
 [workspace.package]
 edition = "2021"
+rust-version = "1.95"
 version = "0.1.0"
 license = "AGPL-3.0-only"
 repository = "https://github.com/1ajh/blackwax"
