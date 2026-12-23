@@ -2,6 +2,7 @@
 //! Nothing here prints or logs a secret, and no error holds one.
 
 use anyhow::{Context, Result};
+use std::io::Write;
 use std::path::Path;
 use windows::Win32::Foundation::{LocalFree, HLOCAL};
 use windows::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
@@ -13,7 +14,11 @@ pub fn save(path: &Path, secret: &str) -> Result<()> {
         std::fs::create_dir_all(dir)?;
     }
     let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, sealed)?;
+    let mut file = std::fs::File::create(&tmp)?;
+    file.write_all(&sealed)?;
+    // On the disk before it takes the old one's place, or a power cut can leave it empty.
+    file.sync_all()?;
+    drop(file);
     std::fs::rename(&tmp, path)?;
     Ok(())
 }

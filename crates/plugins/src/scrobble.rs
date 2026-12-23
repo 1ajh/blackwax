@@ -4,6 +4,7 @@
 use crate::{Now, Plugin, Report, Track};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -108,7 +109,11 @@ impl Backlog {
             std::fs::create_dir_all(dir)?;
         }
         let tmp = self.path.with_extension("tmp");
-        std::fs::write(&tmp, serde_json::to_vec(&self.items)?)?;
+        // On the disk before it takes the old one's place, or a power cut can leave it empty.
+        let mut file = std::fs::File::create(&tmp)?;
+        file.write_all(&serde_json::to_vec(&self.items)?)?;
+        file.sync_all()?;
+        drop(file);
         std::fs::rename(&tmp, &self.path).context("saving the scrobbles that wait")
     }
 }

@@ -117,3 +117,14 @@ mod tests {
         assert!(!format!("{:?}", ListenBrainz::new("abc123")).contains("abc123"));
     }
 }
+
+#[cfg(test)]
+mod live {
+    /// Asks the real service: `cargo test -p blackwax-plugins -- --ignored`.
+    #[test]
+    #[ignore = "needs the network"]
+    fn a_made_up_token_is_turned_down() {
+        let e = super::ListenBrainz::new("00000000-0000-0000-0000-000000000000").user().unwrap_err();
+        assert!(e.to_string().contains("does not know this token"), "{e:#}");
+    }
+}

@@ -3,7 +3,9 @@
 #![cfg_attr(all(not(test), not(debug_assertions)), windows_subsystem = "windows")]
 
 mod catalog;
+mod lyrics;
 mod player;
+mod plugins;
 mod rows;
 mod settings;
 mod worker;
@@ -11,14 +13,16 @@ mod worker;
 slint::include_modules!();
 
 use anyhow::{Context, Result};
+use blackwax_apple::LyricLine;
 use blackwax_library::SongSort;
 use blackwax_player::engine::{EngineLink, ProcessEngine};
 use blackwax_player::media_keys::{self, MediaKey, MediaKeys, Shown, Status};
 use blackwax_player::outputs::{self, Output};
 use blackwax_player::queue::Repeat;
+use blackwax_plugins::{Now, Track};
 use player::{Player, State};
 use settings::Settings;
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
@@ -60,6 +64,12 @@ struct App {
     /// Started with the first song.
     keys: RefCell<Option<Option<MediaKeys>>>,
     query: RefCell<String>,
+    plugins: plugins::Plugins,
+    /// The play the plugins last heard of, and its song as they see it.
+    told: RefCell<(u64, Option<Arc<Track>>)>,
+    /// The song the lyrics panel is for, and its lyrics.
+    lyrics: RefCell<(Option<String>, Vec<LyricLine>)>,
+    clock: std::time::Instant,
     busy: Cell<bool>,
     started: Cell<Option<std::time::Instant>>,
 }
@@ -98,6 +108,10 @@ fn main() -> Result<()> {
         queue_version: Cell::new(None),
         keys: RefCell::new(None),
         query: RefCell::default(),
+        plugins: plugins::Plugins::default(),
+        told: RefCell::default(),
+        lyrics: RefCell::default(),
+        clock: std::time::Instant::now(),
         busy: Cell::new(false),
         started: Cell::new(started),
     });
@@ -106,6 +120,11 @@ fn main() -> Result<()> {
     ui.set_view_id("songs".into());
     ui.set_accents(ModelRc::new(VecModel::from(ACCENTS.iter().filter_map(|a| colour(a)).collect::<Vec<_>>())));
     app.ui.set_signed_out(!blackwax_apple::user_token_file().exists());
+    let (own_key, own_app) = plugins::Plugins::needs_own();
+    ui.set_lastfm_own_key(own_key);
+    ui.set_discord_own_app(own_app);
+    ui.set_plugins(ModelRc::new(VecModel::from(vec![PluginState::default(); 3])));
+    plugins::Plugins::resume(app.settings.borrow().discord);
     app.show();
     let _ = app.asks.send(Ask::Reload);
     app.refresh();
@@ -174,7 +193,7 @@ fn connect(ui: &Main, app: &Rc<App>) {
     on!(on_queue_jump, |app, i| app.act(|p| p.jump(i as usize)));
     on!(on_queue_remove, |app, i| app.act(|p| p.remove(i as usize)));
     on!(on_open_panel, |app, panel| match panel {
-        1 => app.refresh(),
+        1 | 2 => app.refresh(),
         3 => app.list_outputs(),
         _ => {}
     });
@@ -189,6 +208,13 @@ fn connect(ui: &Main, app: &Rc<App>) {
         app.settings.borrow_mut().accent = format!("#{:02x}{:02x}{:02x}", c.red(), c.green(), c.blue());
         app.ui.global::<Theme>().set_accent(c);
         app.save();
+    });
+    on!(on_switch_plugin, |app, id, typed, secret| app.plugins.switch(&app, id, typed.into(), secret.into()));
+    on!(on_seek_line, |app, i| {
+        let start = app.lyrics.borrow().1.get(i as usize).and_then(|l| l.start_ms);
+        if let Some(ms) = start {
+            app.act(|p| p.seek(f64::from(ms) / 1000.0));
+        }
     });
     on!(on_sign_out, |app| {
         app.act(Player::clear);
@@ -344,6 +370,10 @@ impl App {
             ui.set_queue_left(p.left() as i32);
             ui.set_queue(ModelRc::new(VecModel::from(next)));
         }
+        self.tell_plugins(&p);
+        if ui.get_panel() == 2 {
+            self.show_lyrics(id, position);
+        }
         let shown = p.current().map(|s| Shown {
             title: s.name.clone(),
             artist: s.artist.clone(),
@@ -364,6 +394,79 @@ impl App {
         }
         if let Some(Some(keys)) = &*keys {
             keys.update(shown.as_ref());
+        }
+    }
+
+    /// Puts the lyrics of song `id` in the panel, fetching them when it is a new one.
+    fn show_lyrics(&self, id: &str, position: f64) {
+        if self.lyrics.borrow().0.as_deref() != Some(id) {
+            *self.lyrics.borrow_mut() = (Some(id.to_string()), Vec::new());
+            self.ui.set_lyrics(ModelRc::default());
+            self.ui.set_lyric(-1);
+            self.ui.set_lyrics_note(if id.is_empty() { "Nothing plays" } else { "Looking for the lyrics..." }.into());
+            if !id.is_empty() {
+                let (id, catalog) = (id.to_string(), self.catalog.clone());
+                std::thread::spawn(move || {
+                    let found = catalog.client().and_then(|c| c.lyrics(&id));
+                    on_ui(move |app| app.got_lyrics(id, found));
+                });
+            }
+        }
+        let line = lyrics::line_at(&self.lyrics.borrow().1, position);
+        self.ui.set_lyric(line.map_or(-1, |i| i as i32));
+    }
+
+    fn got_lyrics(&self, id: String, found: Result<Vec<LyricLine>>) {
+        if self.lyrics.borrow().0.as_deref() != Some(id.as_str()) {
+            return;
+        }
+        let lines = match found {
+            Ok(lines) => {
+                self.ui.set_lyrics_note(if lines.is_empty() { "Apple Music has no lyrics for this song" } else { "" }.into());
+                lines
+            }
+            Err(e) => {
+                self.ui.set_lyrics_note(format!("No lyrics: {e:#}").into());
+                Vec::new()
+            }
+        };
+        self.ui.set_lyrics_timed(lines.iter().any(|l| l.start_ms.is_some()));
+        let texts: Vec<slint::SharedString> = lines.iter().map(|l| l.text.as_str().into()).collect();
+        self.ui.set_lyrics(ModelRc::new(VecModel::from(texts)));
+        *self.lyrics.borrow_mut() = (Some(id), lines);
+        self.refresh();
+    }
+
+    fn tell_plugins(&self, p: &Player<ProcessEngine>) {
+        if !self.plugins.any() {
+            return;
+        }
+        let mut told = self.told.borrow_mut();
+        if p.current().is_none() || told.1.is_none() || told.0 != p.plays() {
+            let track = p.current().map(|s| Track {
+                title: s.name.clone(),
+                artist: s.artist.clone(),
+                album: s.album.clone(),
+                album_artist: s.album_artist.clone(),
+                duration: f64::from(s.duration_ms) / 1000.0,
+            });
+            *told = (p.plays(), track.map(Arc::new));
+        }
+        self.plugins.update(&Now {
+            track: told.1.clone().filter(|_| p.state() != State::Stopped),
+            play: p.plays(),
+            playing: p.state() == State::Playing,
+            position: p.position(),
+            at: self.clock.elapsed().as_secs_f64(),
+            unix: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()),
+        });
+    }
+
+    fn plugin_status(&self, id: plugins::Id, on: bool, status: &str) {
+        self.ui.get_plugins().set_row_data(id as usize, PluginState { on, status: status.into() });
+        if id == plugins::Id::Discord && self.settings.borrow().discord != on {
+            self.settings.borrow_mut().discord = on;
+            self.save();
         }
     }
 

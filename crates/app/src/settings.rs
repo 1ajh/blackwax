@@ -2,6 +2,7 @@
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -13,11 +14,13 @@ pub struct Settings {
     pub output: Option<String>,
     /// `#rrggbb`
     pub accent: String,
+    /// Show the song on Discord.
+    pub discord: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { volume: 0.5, output: None, accent: "#ff7a45".into() }
+        Settings { volume: 0.5, output: None, accent: "#ff7a45".into(), discord: false }
     }
 }
 
@@ -38,7 +41,11 @@ pub fn save(path: &Path, settings: &Settings) -> Result<()> {
         std::fs::create_dir_all(dir)?;
     }
     let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(settings)?)?;
+    // On the disk before it takes the old one's place, or a power cut can leave it empty.
+    let mut file = std::fs::File::create(&tmp)?;
+    file.write_all(&serde_json::to_vec_pretty(settings)?)?;
+    file.sync_all()?;
+    drop(file);
     std::fs::rename(&tmp, path)?;
     Ok(())
 }
@@ -59,7 +66,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("blackwax-settings-{}", std::process::id()));
         let file = dir.join("settings.json");
         assert_eq!(load(&file), Settings::default());
-        let s = Settings { volume: 0.25, output: Some("x".into()), accent: "#00ff00".into() };
+        let s = Settings { volume: 0.25, output: Some("x".into()), accent: "#00ff00".into(), discord: true };
         save(&file, &s).unwrap();
         assert_eq!(load(&file), s);
         std::fs::write(&file, "{\"volume\": 0.75}").unwrap();

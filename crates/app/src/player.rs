@@ -40,6 +40,8 @@ pub struct Player<E> {
     sign_in: bool,
     /// Counts changes to the queue, so the panel is rebuilt only then.
     version: u64,
+    /// Counts songs started from their beginning.
+    plays: u64,
 }
 
 impl<E: EngineLink> Player<E> {
@@ -57,6 +59,7 @@ impl<E: EngineLink> Player<E> {
             message: String::new(),
             sign_in: false,
             version: 0,
+            plays: 0,
         }
     }
 
@@ -83,6 +86,10 @@ impl<E: EngineLink> Player<E> {
     }
     pub fn version(&self) -> u64 {
         self.version
+    }
+
+    pub fn plays(&self) -> u64 {
+        self.plays
     }
 
     /// The next `n` songs with their places in the queue.
@@ -319,6 +326,7 @@ impl<E: EngineLink> Player<E> {
             if let Some(id) = song.catalog_id.clone() {
                 self.duration = f64::from(song.duration_ms) / 1000.0;
                 self.position = position;
+                self.plays += u64::from(position <= 0.0);
                 self.state = State::Loading;
                 self.restarted = false;
                 self.message.clear();
@@ -538,6 +546,18 @@ mod tests {
         assert!(p.current().is_none() && p.left() == 0 && p.state() == State::Stopped);
         p.toggle();
         assert_eq!(p.engine.take_sent(), [Command::Stop, Command::Shutdown]);
+    }
+
+    #[test]
+    fn a_song_started_again_is_a_new_play_and_one_carried_on_is_not() {
+        let mut p = playing(&["a", "b"], 0);
+        let first = p.plays();
+        p.position = 40.0;
+        p.set_output(Some("x".into()));
+        assert_eq!(p.plays(), first, "it carries on from its place");
+        p.next();
+        p.jump(1);
+        assert_eq!(p.plays(), first + 2);
     }
 
     #[test]
