@@ -1,7 +1,8 @@
 //! The library thread: every disk read behind the list happens here, never on the UI thread.
 //! Requests that a newer one has overtaken (a letter typed, a screen scrolled past) are dropped.
 
-use blackwax_library::{Library, Song, SongSort};
+use blackwax_library::{fold, Album, Artist, Library, Playlist, Song, SongSort};
+use std::collections::BTreeMap;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
 
@@ -13,8 +14,73 @@ const SEARCH_LIMIT: usize = 1000;
 #[derive(Clone, Debug, PartialEq)]
 pub enum View {
     Songs(SongSort),
+    Albums,
+    Artists,
     Search(String),
+    SearchAlbums(String),
+    SearchArtists(String),
     Playlist(String),
+    Album(Album),
+    /// Every library song filed under this name.
+    Artist(String),
+    /// These four come from Apple Music, by [`crate::catalog`].
+    Online(String),
+    OnlineAlbum(String),
+    OnlineArtist(String),
+    OnlinePlaylist(String),
+}
+
+impl View {
+    pub fn is_online(&self) -> bool {
+        matches!(self, View::Online(_) | View::OnlineAlbum(_) | View::OnlineArtist(_) | View::OnlinePlaylist(_))
+    }
+}
+
+/// One row of the list.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Line {
+    Song(Arc<Song>),
+    Album(Album),
+    /// With the number of library songs, 0 when unknown.
+    Artist(Artist, usize),
+    Playlist(Playlist),
+    Heading(String),
+}
+
+impl Line {
+    fn song(&self) -> Option<&Arc<Song>> {
+        match self {
+            Line::Song(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    /// What opening the row shows, and its title. None for songs and headings.
+    fn opens(&self) -> Option<(View, String)> {
+        let both = |a: &str, b: &str| if b.is_empty() { a.to_string() } else { format!("{a} - {b}") };
+        match self {
+            Line::Song(_) | Line::Heading(_) => None,
+            Line::Album(a) => Some((
+                match (&a.library_id, &a.catalog_id) {
+                    (None, Some(id)) => View::OnlineAlbum(id.clone()),
+                    _ => View::Album(a.clone()),
+                },
+                both(&a.name, &a.artist),
+            )),
+            Line::Artist(a, _) => {
+                let view = a.catalog_id.clone().map_or_else(|| View::Artist(a.name.clone()), View::OnlineArtist);
+                Some((view, a.name.clone()))
+            }
+            Line::Playlist(p) => {
+                let view = match (&p.library_id, &p.catalog_id) {
+                    (Some(id), _) => View::Playlist(id.clone()),
+                    (None, Some(id)) => View::OnlinePlaylist(id.clone()),
+                    (None, None) => return None,
+                };
+                Some((view, p.name.clone()))
+            }
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -22,19 +88,25 @@ pub enum Ask {
     /// List this from now on; `generation` tells its answers from older ones.
     Show { generation: u64, view: View },
     Page { generation: u64, page: usize },
-    /// Play row `index` of what is shown.
-    Play { index: usize },
+    /// Show these, fetched elsewhere.
+    Hold { generation: u64, view: View, lines: Vec<Line> },
+    /// Play row `index` of what is shown, or open it.
+    Open { index: usize },
+    /// Queue row `index`: its song, or the songs in it.
+    Enqueue { index: usize, next: bool },
     /// The library changed: open it again.
     Reload,
 }
 
 #[derive(Debug)]
 pub enum Answer {
-    Shown { generation: u64, count: usize, first: Vec<Song> },
-    Page { generation: u64, page: usize, songs: Vec<Song> },
+    Shown { generation: u64, count: usize, first: Vec<Line> },
+    Page { generation: u64, page: usize, lines: Vec<Line> },
     /// The song to play, before its list is read.
     Play(Arc<Song>),
     Around { songs: Vec<Arc<Song>>, index: usize },
+    Open { view: View, title: String },
+    Enqueue { songs: Vec<Arc<Song>>, next: bool },
     Playlists(Vec<(String, String)>),
     Failed(String),
 }
@@ -77,11 +149,11 @@ pub fn spawn(answer: impl Fn(Answer) + Send + 'static) -> Sender<Ask> {
 /// What of a batch still matters: the last view only, no pages of an earlier one, and the newest
 /// pages (what is on screen now) first.
 fn current(batch: Vec<Ask>) -> Vec<Ask> {
-    let last_show = batch.iter().rposition(|a| matches!(a, Ask::Show { .. }));
+    let last_show = batch.iter().rposition(|a| matches!(a, Ask::Show { .. } | Ask::Hold { .. }));
     let (mut rest, mut pages) = (Vec::new(), Vec::new());
     for (i, ask) in batch.into_iter().enumerate() {
         match ask {
-            Ask::Show { .. } if Some(i) != last_show => {}
+            Ask::Show { .. } | Ask::Hold { .. } if Some(i) != last_show => {}
             Ask::Page { .. } if last_show.is_some_and(|s| i < s) => {}
             Ask::Page { .. } => pages.push(ask),
             ask => rest.push(ask),
@@ -95,8 +167,8 @@ struct Worker {
     library: Option<Library>,
     generation: u64,
     view: View,
-    /// The rows of a search or playlist; the full song list stays on disk.
-    held: Vec<Arc<Song>>,
+    /// The rows of anything but the full song list, which stays on disk.
+    held: Vec<Line>,
 }
 
 impl Worker {
@@ -106,29 +178,54 @@ impl Worker {
             Ask::Show { generation, view } => {
                 self.held = match &view {
                     View::Songs(_) => Vec::new(),
-                    View::Search(q) => shared(library.search(q, SEARCH_LIMIT)?),
-                    View::Playlist(id) => shared(library.playlist_songs(id)?),
+                    View::Albums => library.albums(0, usize::MAX)?.into_iter().map(Line::Album).collect(),
+                    View::Artists => artists(library.songs(SongSort::Artist, 0, usize::MAX)?),
+                    View::Search(q) => songs(library.search(q, SEARCH_LIMIT)?),
+                    View::SearchAlbums(q) => library.search_albums(q, SEARCH_LIMIT)?.into_iter().map(Line::Album).collect(),
+                    View::SearchArtists(q) => library.search_artists(q, SEARCH_LIMIT)?.into_iter().map(|a| Line::Artist(a, 0)).collect(),
+                    View::Playlist(id) => songs(library.playlist_songs(id)?),
+                    View::Album(album) => songs(library.album_songs(album)?),
+                    View::Artist(name) => songs(artist_songs(library, name)?),
+                    View::Online(_) | View::OnlineAlbum(_) | View::OnlineArtist(_) | View::OnlinePlaylist(_) => Vec::new(),
                 };
                 (self.generation, self.view) = (generation, view);
-                let count = match self.view {
-                    View::Songs(_) => library.song_count()?,
-                    _ => self.held.len(),
-                };
-                answer(Answer::Shown { generation, count, first: self.rows(library, 0, PAGE)? });
+                self.shown(library, answer)?;
+            }
+            Ask::Hold { generation, view, lines } => {
+                (self.generation, self.view, self.held) = (generation, view, lines);
+                self.shown(library, answer)?;
             }
             Ask::Page { generation, page } if generation == self.generation => {
-                let songs = self.rows(library, page * PAGE, PAGE)?;
-                answer(Answer::Page { generation, page, songs });
+                let lines = self.rows(library, page * PAGE, PAGE)?;
+                answer(Answer::Page { generation, page, lines });
             }
             Ask::Page { .. } => {}
-            Ask::Play { index } => {
-                let Some(song) = self.rows(library, index, 1)?.pop() else { return Ok(()) };
-                answer(Answer::Play(Arc::new(song)));
-                let songs = match self.view {
-                    View::Songs(sort) => shared(library.songs(sort, 0, usize::MAX)?),
-                    _ => self.held.clone(),
+            Ask::Open { index } => {
+                let Some(line) = self.rows(library, index, 1)?.pop() else { return Ok(()) };
+                if let Some((view, title)) = line.opens() {
+                    answer(Answer::Open { view, title });
+                } else if let Line::Song(song) = line {
+                    answer(Answer::Play(song));
+                    let (songs, index) = match self.view {
+                        View::Songs(sort) => (library.songs(sort, 0, usize::MAX)?.into_iter().map(Arc::new).collect(), index),
+                        _ => (self.held_songs(), self.held[..index].iter().filter(|l| l.song().is_some()).count()),
+                    };
+                    answer(Answer::Around { songs, index });
+                }
+            }
+            Ask::Enqueue { index, next } => {
+                let songs = match self.rows(library, index, 1)?.pop() {
+                    Some(Line::Song(song)) => vec![song],
+                    Some(Line::Album(album)) if album.library_id.is_some() => arcs(library.album_songs(&album)?),
+                    Some(Line::Playlist(Playlist { library_id: Some(id), .. })) => arcs(library.playlist_songs(&id)?),
+                    Some(Line::Artist(Artist { catalog_id: None, name, .. }, _)) => arcs(artist_songs(library, &name)?),
+                    Some(Line::Heading(_)) | None => return Ok(()),
+                    Some(_) => {
+                        answer(Answer::Failed("Open it first, then queue its songs".into()));
+                        return Ok(());
+                    }
                 };
-                answer(Answer::Around { songs, index });
+                answer(Answer::Enqueue { songs, next });
             }
             Ask::Reload => {
                 let lists = library.playlists()?;
@@ -138,28 +235,68 @@ impl Worker {
         Ok(())
     }
 
-    fn rows(&self, library: &Library, from: usize, n: usize) -> anyhow::Result<Vec<Song>> {
+    fn shown(&self, library: &Library, answer: &impl Fn(Answer)) -> anyhow::Result<()> {
+        let count = match self.view {
+            View::Songs(_) => library.song_count()?,
+            _ => self.held.len(),
+        };
+        answer(Answer::Shown { generation: self.generation, count, first: self.rows(library, 0, PAGE)? });
+        Ok(())
+    }
+
+    fn rows(&self, library: &Library, from: usize, n: usize) -> anyhow::Result<Vec<Line>> {
         match self.view {
-            View::Songs(sort) => library.songs(sort, from, n),
-            _ => Ok(self.held.iter().skip(from).take(n).map(|s| (**s).clone()).collect()),
+            View::Songs(sort) => Ok(songs(library.songs(sort, from, n)?)),
+            _ => Ok(self.held.iter().skip(from).take(n).cloned().collect()),
         }
+    }
+
+    fn held_songs(&self) -> Vec<Arc<Song>> {
+        self.held.iter().filter_map(|l| l.song().cloned()).collect()
     }
 }
 
-fn shared(songs: Vec<Song>) -> Vec<Arc<Song>> {
+/// The name a song's artist is listed under: its album's artist, so guests do not each get a row.
+fn filed_under(s: &Song) -> &str {
+    s.album_artist.as_deref().filter(|a| !a.is_empty()).unwrap_or(&s.artist)
+}
+
+/// One line per artist, however their name is written, in order of the name.
+fn artists(all: Vec<Song>) -> Vec<Line> {
+    let mut found: BTreeMap<String, (String, usize)> = BTreeMap::new();
+    for s in &all {
+        let name = filed_under(s);
+        found.entry(fold(name)).or_insert_with(|| (name.to_string(), 0)).1 += 1;
+    }
+    found.into_values().map(|(name, n)| Line::Artist(Artist { name, ..Artist::default() }, n)).collect()
+}
+
+/// An artist's songs by album, disc and track.
+fn artist_songs(library: &Library, name: &str) -> anyhow::Result<Vec<Song>> {
+    let name = fold(name);
+    let mut all = library.songs(SongSort::Album, 0, usize::MAX)?;
+    all.retain(|s| fold(filed_under(s)) == name);
+    Ok(all)
+}
+
+fn songs(songs: Vec<Song>) -> Vec<Line> {
+    songs.into_iter().map(|s| Line::Song(Arc::new(s))).collect()
+}
+
+fn arcs(songs: Vec<Song>) -> Vec<Arc<Song>> {
     songs.into_iter().map(Arc::new).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use blackwax_library::{Album, LibrarySource, Playlist};
+    use blackwax_library::LibrarySource;
     use std::cell::RefCell;
 
     struct Fake;
     impl LibrarySource for Fake {
         fn songs(&self, _: &mut dyn FnMut(usize, Option<usize>)) -> anyhow::Result<Vec<Song>> {
-            Ok((0..300).map(|i| Song { library_id: Some(format!("i.{i}")), catalog_id: Some(i.to_string()), name: format!("Song {i:03}"), ..Song::default() }).collect())
+            Ok((0..300).map(|i| Song { library_id: Some(format!("i.{i}")), catalog_id: Some(i.to_string()), name: format!("Song {i:03}"), artist: if i % 2 == 0 { "Beyonc\u{e9}" } else { "BEYONCE" }.into(), album_artist: (i < 100).then(|| "Zed".into()), ..Song::default() }).collect())
         }
         fn albums(&self) -> anyhow::Result<Vec<Album>> {
             Ok(Vec::new())
@@ -190,14 +327,45 @@ mod tests {
         Ask::Show { generation, view }
     }
 
+    fn name(l: &Line) -> &str {
+        match l {
+            Line::Song(s) => &s.name,
+            Line::Artist(a, _) => &a.name,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn artists_are_listed_once_and_open_their_songs() {
+        let got = answers(vec![show(1, View::Artists)]);
+        let [Answer::Shown { count: 2, first, .. }] = &got[..] else { panic!("{got:?}") };
+        assert!(matches!(&first[..], [Line::Artist(_, 200), Line::Artist(_, 100)]), "{first:?}");
+        let got = answers(vec![show(1, View::Artist("beyonce".into()))]);
+        assert!(matches!(&got[..], [Answer::Shown { count: 200, .. }]), "{got:?}");
+    }
+
+    #[test]
+    fn a_mixed_list_plays_only_its_songs_and_opens_the_rest() {
+        let song = |n: &str| Line::Song(Arc::new(Song { name: n.into(), ..Song::default() }));
+        let album = Line::Album(Album { catalog_id: Some("9".into()), name: "Al".into(), artist: "Ar".into(), ..Album::default() });
+        let lines = vec![Line::Heading("Songs".into()), song("a"), song("b"), Line::Heading("Albums".into()), album, song("c")];
+        let ask = |index| vec![Ask::Hold { generation: 1, view: View::Online("q".into()), lines: lines.clone() }, Ask::Open { index }];
+        let got = answers(ask(5));
+        let [_, Answer::Play(_), Answer::Around { songs, index: 2 }] = &got[..] else { panic!("{got:?}") };
+        assert_eq!(songs.len(), 3);
+        let got = answers(ask(4));
+        assert!(matches!(&got[..], [_, Answer::Open { view: View::OnlineAlbum(id), title }] if id == "9" && title == "Al - Ar"), "{got:?}");
+        assert_eq!(answers(ask(0)).len(), 1, "a heading does nothing");
+    }
+
     #[test]
     fn a_view_answers_with_its_size_and_first_page_then_pages() {
         let got = answers(vec![show(1, View::Songs(SongSort::Name)), Ask::Page { generation: 1, page: 2 }]);
-        let [Answer::Shown { generation: 1, count: 300, first }, Answer::Page { page: 2, songs, .. }] = &got[..] else {
+        let [Answer::Shown { generation: 1, count: 300, first }, Answer::Page { page: 2, lines, .. }] = &got[..] else {
             panic!("{got:?}")
         };
-        assert_eq!((first.len(), first[0].name.as_str()), (PAGE, "Song 000"));
-        assert_eq!((songs.len(), songs[0].name.as_str()), (300 - 2 * PAGE, "Song 256"));
+        assert_eq!((first.len(), name(&first[0])), (PAGE, "Song 000"));
+        assert_eq!((lines.len(), name(&lines[0])), (300 - 2 * PAGE, "Song 256"));
     }
 
     #[test]
@@ -214,13 +382,13 @@ mod tests {
 
     #[test]
     fn playing_a_row_gives_the_song_first_and_then_its_list() {
-        let got = answers(vec![show(1, View::Search("song 29".into())), Ask::Play { index: 3 }]);
+        let got = answers(vec![show(1, View::Search("song 29".into())), Ask::Open { index: 3 }]);
         let [Answer::Shown { count: 10, .. }, Answer::Play(song), Answer::Around { songs, index: 3 }] = &got[..] else {
             panic!("{got:?}")
         };
         assert_eq!(songs.len(), 10);
         assert_eq!(songs[3], *song);
         // A row that is gone by now plays nothing.
-        assert_eq!(answers(vec![show(1, View::Search("song 29".into())), Ask::Play { index: 99 }]).len(), 1);
+        assert_eq!(answers(vec![show(1, View::Search("song 29".into())), Ask::Open { index: 99 }]).len(), 1);
     }
 }

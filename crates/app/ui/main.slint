@@ -1,10 +1,12 @@
 import { ListView } from "std-widgets.slint";
 
-export struct Row { id: string, title: string, artist: string, album: string, time: string, explicit: bool }
+// kind: 0 song, 1 album, 2 artist, 3 playlist, 4 heading
+export struct Row { kind: int, id: string, title: string, artist: string, album: string, time: string, explicit: bool }
 export struct Playlist { id: string, name: string }
+export struct Queued { index: int, title: string, artist: string }
 
 export global Theme {
-    in property <color> accent: #ff7a45;
+    in-out property <color> accent: #ff7a45;
     out property <color> text: #ededed;
     out property <color> dim: #8c8c8c;
     out property <color> line: #1c1c1c;
@@ -123,7 +125,15 @@ export component Main inherits Window {
     in property <[Row]> rows;
     in property <int> count;
     in property <[Playlist]> playlists;
-    in property <string> view-id;      // "" is Songs, otherwise a playlist's id
+    in property <string> view-id;      // "songs", "albums", "artists" or a playlist's id
+    in property <string> place;        // the title of what was opened, "" at the top
+    in property <bool> sortable;
+    in property <[Queued]> queue;
+    in property <int> queue-left;
+    in property <[string]> outputs;
+    in property <int> output;
+    in property <[color]> accents;
+    in-out property <int> panel;       // 0 none, 1 queue, 3 settings
     in property <int> sort;            // 0 title, 1 artist, 2 album, 3 date added
     in property <bool> signed-out;
     in property <bool> busy;
@@ -145,6 +155,15 @@ export component Main inherits Window {
     callback search(string);
     callback sort-by(int);
     callback play(int);
+    callback enqueue(int, bool);
+    callback back;
+    callback search-online(string);
+    callback queue-jump(int);
+    callback queue-remove(int);
+    callback open-panel(int);
+    callback choose-output(int);
+    callback choose-accent(color);
+    callback sign-out;
     callback toggle;
     callback next;
     callback previous;
@@ -157,7 +176,7 @@ export component Main inherits Window {
 
     property <length> row-height: 26px;
     property <length> w-time: 56px;
-    property <length> w-list: root.width - 201px - 32px - root.w-time;
+    property <length> w-list: root.width - 201px - 32px - root.w-time - (root.panel != 0 ? 301px : 0px);
 
     function select(i: int) {
         root.selected = clamp(i, 0, max(0, root.count - 1));
@@ -167,9 +186,13 @@ export component Main inherits Window {
             list.content-y = list.visible-height - (root.selected + 1) * root.row-height;
         }
     }
+    function flip(panel: int) {
+        root.panel = root.panel == panel ? 0 : panel;
+        root.open-panel(root.panel);
+    }
     // A new list starts at its top.
     public function to-top() {
-        root.selected = 0;
+        root.selected = root.count > 1 && root.rows[0].kind == 4 ? 1 : 0;
         list.content-y = 0;
     }
 
@@ -178,6 +201,7 @@ export component Main inherits Window {
         key-pressed(e) => {
             if (e.modifiers.control && e.text == Key.RightArrow) { root.next(); return accept; }
             if (e.modifiers.control && e.text == Key.LeftArrow) { root.previous(); return accept; }
+            if (e.modifiers.alt && e.text == Key.LeftArrow) { root.back(); return accept; }
             if (e.modifiers.control || e.modifiers.alt) { return reject; }
             if (e.text == Key.DownArrow) { root.select(root.selected + 1); return accept; }
             if (e.text == Key.UpArrow) { root.select(root.selected - 1); return accept; }
@@ -187,6 +211,9 @@ export component Main inherits Window {
             if (e.text == Key.End) { root.select(root.count - 1); return accept; }
             if (e.text == Key.Return) { if (root.count > 0) { root.play(root.selected); } return accept; }
             if (e.text == " ") { root.toggle(); return accept; }
+            if (e.text == Key.Backspace) { root.back(); return accept; }
+            if (e.text == "q" || e.text == "Q") { root.flip(1); return accept; }
+            if (e.text == Key.Escape) { root.panel = 0; return accept; }
             if (e.text == "/") { filter.focus(); return accept; }
             reject
         }
@@ -200,7 +227,9 @@ export component Main inherits Window {
                 VerticalLayout {
                     width: 200px;
                     padding-top: 10px;
-                    SideItem { text: "Songs"; current: root.view-id == ""; clicked => { root.show(""); } }
+                    SideItem { text: "Songs"; current: root.view-id == "songs"; clicked => { root.show("songs"); } }
+                    SideItem { text: "Albums"; current: root.view-id == "albums"; clicked => { root.show("albums"); } }
+                    SideItem { text: "Artists"; current: root.view-id == "artists"; clicked => { root.show("artists"); } }
                     Rectangle { height: 10px; }
                     ListView {
                         vertical-stretch: 1;
@@ -227,7 +256,7 @@ export component Main inherits Window {
                         if filter.text == "": Label { x: 40px; text: "Filter your library   /"; color: Theme.dim; }
                         filter := TextInput {
                             x: 40px;
-                            width: parent.width - 56px;
+                            width: parent.width - 56px - (online.visible ? online.width + 16px : 0px);
                             height: 100%;
                             vertical-alignment: center;
                             font-size: 13px;
@@ -241,34 +270,67 @@ export component Main inherits Window {
                             key-pressed(e) => {
                                 if (e.text == Key.Escape) { self.text = ""; root.search(""); keys.focus(); return accept; }
                                 if (e.text == Key.DownArrow) { keys.focus(); return accept; }
+                                if (e.text == Key.Return && e.modifiers.control) { root.search-online(self.text); keys.focus(); return accept; }
                                 reject
                             }
                         }
+                        online := Rectangle {
+                            visible: filter.text != "";
+                            x: parent.width - self.width - 16px;
+                            width: online-text.preferred-width;
+                            accessible-role: button;
+                            accessible-label: online-text.text;
+                            accessible-action-default => { root.search-online(filter.text); }
+                            online-text := Label { height: 100%; text: "Search Apple Music   Ctrl+Enter"; color: online-touch.has-hover ? Theme.text : Theme.accent; }
+                            online-touch := TouchArea { clicked => { root.search-online(filter.text); keys.focus(); } }
+                        }
                     }
                     Rectangle { height: 1px; background: Theme.line; }
+                    if root.place != "": HorizontalLayout {
+                        height: 38px;
+                        padding-left: 6px;
+                        padding-right: 16px;
+                        spacing: 4px;
+                        VerticalLayout { alignment: center; IconButton { icon: "\u{e72b}"; label: "Back"; size: 12px; clicked => { root.back(); } } }
+                        Label { text: root.place; font-size: 15px; font-weight: 600; horizontal-stretch: 1; }
+                    }
                     HorizontalLayout {
                         height: 26px;
                         padding-left: 16px;
                         padding-right: 16px;
-                        Header { width: root.w-list * 0.42; text: "TITLE"; sortable: root.view-id == ""; current: root.sort == 0 && self.sortable; clicked => { root.sort-by(0); } }
-                        Header { width: root.w-list * 0.28; text: "ARTIST"; sortable: root.view-id == ""; current: root.sort == 1 && self.sortable; clicked => { root.sort-by(1); } }
-                        Header { width: root.w-list * 0.30; text: "ALBUM"; sortable: root.view-id == ""; current: root.sort == 2 && self.sortable; clicked => { root.sort-by(2); } }
-                        Header { width: root.w-time; text: root.view-id == "" ? "NEWEST" : "TIME"; align: right; sortable: root.view-id == ""; current: root.sort == 3 && self.sortable; clicked => { root.sort-by(3); } }
+                        Header { width: root.w-list * 0.42; text: "TITLE"; sortable: root.sortable; current: root.sort == 0 && self.sortable; clicked => { root.sort-by(0); } }
+                        Header { width: root.w-list * 0.28; text: "ARTIST"; sortable: root.sortable; current: root.sort == 1 && self.sortable; clicked => { root.sort-by(1); } }
+                        Header { width: root.w-list * 0.30; text: root.place == "" && root.view-id == "albums" ? "YEAR" : root.place == "" && root.view-id == "artists" ? "SONGS" : "ALBUM"; sortable: root.sortable; current: root.sort == 2 && self.sortable; clicked => { root.sort-by(2); } }
+                        Header { width: root.w-time; text: root.sortable ? "NEWEST" : "TIME"; align: right; sortable: root.sortable; current: root.sort == 3 && self.sortable; clicked => { root.sort-by(3); } }
                     }
                     Rectangle { height: 1px; background: Theme.line; }
                     Rectangle {
                         vertical-stretch: 1;
                         clip: true;
+                        // Beside the list, not around it: around it, it would take the right click before the row.
+                        menu := ContextMenuArea {
+                            width: 0px;
+                            height: 0px;
+                            Menu {
+                                MenuItem { title: root.selected < root.count && root.rows[root.selected].kind == 0 ? "Play" : "Open"; activated => { root.play(root.selected); } }
+                                MenuItem { title: "Play next"; activated => { root.enqueue(root.selected, true); } }
+                                MenuItem { title: "Add to queue"; activated => { root.enqueue(root.selected, false); } }
+                            }
+                        }
                         list := ListView {
                             for row[i] in root.rows: Rectangle {
                                 height: root.row-height;
                                 background: i == root.selected ? Theme.selected : touch.has-hover ? Theme.hover : transparent;
                                 property <bool> now: row.id != "" && row.id == root.now-id;
-                                property <color> main: self.now ? Theme.accent : row.id == "" ? Theme.dim : Theme.text;
+                                property <color> main: self.now ? Theme.accent : row.id == "" && row.kind == 0 ? Theme.dim : Theme.text;
                                 accessible-role: list-item;
                                 accessible-label: row.title + ", " + row.artist;
                                 touch := TouchArea {
                                     clicked => { root.selected = i; keys.focus(); }
+                                    pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                                        root.selected = i;
+                                        menu.show({ x: self.absolute-position.x + self.mouse-x - menu.absolute-position.x, y: self.absolute-position.y + self.mouse-y - menu.absolute-position.y });
+                                    } }
                                     double-clicked => { root.selected = i; root.play(i); }
                                 }
                                 HorizontalLayout {
@@ -279,7 +341,7 @@ export component Main inherits Window {
                                         padding-right: 12px;
                                         spacing: 6px;
                                         alignment: start;
-                                        Label { text: row.title; color: main; }
+                                        Label { text: row.kind == 4 ? row.title.to-uppercase() : row.title; color: row.kind == 4 ? Theme.accent : main; font-size: row.kind == 4 ? 11px : 13px; }
                                         if row.explicit: Label { text: "E"; font-size: 10px; color: Theme.dim; }
                                     }
                                     Label { width: root.w-list * 0.28 - 12px; text: row.artist; color: Theme.dim; }
@@ -305,6 +367,61 @@ export component Main inherits Window {
                         }
                     }
                 }
+                if root.panel != 0: Rectangle { width: 1px; background: Theme.line; }
+                if root.panel == 1: VerticalLayout {
+                    width: 300px;
+                    HorizontalLayout {
+                        height: 44px;
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        Label { text: "Up next"; font-weight: 600; horizontal-stretch: 1; }
+                        Label { text: root.queue-left == 0 ? "Nothing queued" : root.queue-left; color: Theme.dim; font-size: 11px; }
+                    }
+                    Rectangle { height: 1px; background: Theme.line; }
+                    ListView {
+                        for q in root.queue: Rectangle {
+                            height: 42px;
+                            background: item.has-hover || gone.has-hover ? Theme.hover : transparent;
+                            accessible-role: list-item;
+                            accessible-label: q.title + ", " + q.artist;
+                            item := TouchArea { double-clicked => { root.queue-jump(q.index); } }
+                            Label { x: 16px; y: 4px; width: parent.width - 56px; height: 18px; text: q.title; }
+                            Label { x: 16px; y: 21px; width: parent.width - 56px; height: 16px; text: q.artist; color: Theme.dim; font-size: 11px; }
+                            if item.has-hover || gone.has-hover: Text { x: parent.width - 32px; width: 20px; height: 100%; text: "\u{e711}"; font-family: Theme.icons; font-size: 10px; color: Theme.text; vertical-alignment: center; horizontal-alignment: center; }
+                            gone := TouchArea { x: parent.width - 40px; width: 40px; clicked => { root.queue-remove(q.index); } }
+                        }
+                    }
+                }
+                if root.panel == 3: Flickable {
+                    width: 300px;
+                    VerticalLayout {
+                        alignment: start;
+                        HorizontalLayout { height: 44px; padding-left: 16px; Label { text: "Settings"; font-weight: 600; } }
+                        Rectangle { height: 1px; background: Theme.line; }
+                        HorizontalLayout { height: 34px; padding-left: 16px; Label { text: "PLAY THROUGH"; font-size: 11px; color: Theme.dim; } }
+                        for name[i] in root.outputs: SideItem { text: name; current: i == root.output; clicked => { root.choose-output(i); } }
+                        HorizontalLayout { height: 42px; padding-left: 16px; padding-top: 8px; Label { text: "ACCENT"; font-size: 11px; color: Theme.dim; } }
+                        HorizontalLayout {
+                            padding-left: 16px;
+                            alignment: start;
+                            spacing: 10px;
+                            for c in root.accents: Rectangle {
+                                width: 24px; height: 24px; border-radius: 12px;
+                                background: c;
+                                border-width: c == Theme.accent ? 3px : 0px;
+                                border-color: #ffffff;
+                                accessible-role: button;
+                                accessible-label: "Accent colour";
+                                accessible-action-default => { root.choose-accent(c); }
+                                TouchArea { clicked => { root.choose-accent(c); } }
+                            }
+                        }
+                        HorizontalLayout { height: 42px; padding-left: 16px; padding-top: 8px; Label { text: "ACCOUNT"; font-size: 11px; color: Theme.dim; } }
+                        if !root.signed-out: SideItem { text: "Sync library now"; clicked => { root.sync(); } }
+                        if !root.signed-out: SideItem { text: "Sign out on this PC"; clicked => { root.sign-out(); } }
+                        if root.signed-out: SideItem { text: "Sign in"; clicked => { root.sign-in(); } }
+                    }
+                }
             }
             Rectangle { height: 1px; background: Theme.line; }
             HorizontalLayout {
@@ -313,7 +430,7 @@ export component Main inherits Window {
                 padding-right: 16px;
                 spacing: 16px;
                 VerticalLayout {
-                    width: 28%;
+                    width: 26%;
                     alignment: center;
                     Label { text: root.now-title; }
                     Label { text: root.notice != "" ? root.notice : root.now-artist; color: root.notice != "" ? Theme.accent : Theme.dim; font-size: 12px; }
@@ -338,9 +455,11 @@ export component Main inherits Window {
                     }
                 }
                 HorizontalLayout {
-                    width: 18%;
+                    width: 26%;
                     spacing: 8px;
                     alignment: end;
+                    VerticalLayout { alignment: center; IconButton { icon: "\u{e713}"; label: "Settings"; size: 13px; on: root.panel == 3; clicked => { root.flip(3); } } }
+                    VerticalLayout { alignment: center; IconButton { icon: "\u{e90b}"; label: "Queue"; size: 13px; on: root.panel == 1; clicked => { root.flip(1); } } }
                     Text { text: "\u{e767}"; font-family: Theme.icons; font-size: 13px; color: Theme.dim; vertical-alignment: center; }
                     VerticalLayout { alignment: center; Slider { width: 96px; label: "Volume"; live: true; value: root.volume; chosen(v) => { root.set-volume(v); } } }
                 }

@@ -2,6 +2,7 @@
 //! play in the engine process, and a sync and the sign-in window run on threads of their own.
 #![cfg_attr(all(not(test), not(debug_assertions)), windows_subsystem = "windows")]
 
+mod catalog;
 mod player;
 mod rows;
 mod settings;
@@ -12,6 +13,8 @@ slint::include_modules!();
 use anyhow::{Context, Result};
 use blackwax_library::SongSort;
 use blackwax_player::engine::{EngineLink, ProcessEngine};
+use blackwax_player::media_keys::{self, MediaKey, MediaKeys, Shown, Status};
+use blackwax_player::outputs::{self, Output};
 use blackwax_player::queue::Repeat;
 use player::{Player, State};
 use settings::Settings;
@@ -23,6 +26,9 @@ use std::sync::Arc;
 use worker::{Answer, Ask, View};
 
 const SORTS: [SongSort; 4] = [SongSort::Name, SongSort::Artist, SongSort::Album, SongSort::DateAdded];
+const ACCENTS: [&str; 6] = ["#ff7a45", "#ff4d6d", "#b388ff", "#4da3ff", "#3ddc97", "#ededed"];
+/// Songs the queue panel lists; the rest are only counted.
+const QUEUE_SHOWN: usize = 200;
 
 thread_local! {
     /// The app, for what other threads hand to the UI thread.
@@ -45,14 +51,23 @@ struct App {
     settings: RefCell<Settings>,
     asks: Sender<Ask>,
     generation: Cell<u64>,
-    /// What is listed when nothing is typed: a playlist's id, or None for all songs.
-    place: RefCell<Option<String>>,
+    /// What was opened, one inside the other, each with its title. The first is the sidebar's.
+    places: RefCell<Vec<(View, String)>>,
+    catalog: Arc<catalog::Catalog>,
+    outputs: RefCell<Vec<Output>>,
+    /// The queue as the panel last showed it.
+    queue_version: Cell<Option<u64>>,
+    /// Started with the first song.
+    keys: RefCell<Option<Option<MediaKeys>>>,
     query: RefCell<String>,
     busy: Cell<bool>,
     started: Cell<Option<std::time::Instant>>,
 }
 
 fn main() -> Result<()> {
+    // Slint's own menus follow the black theme; Windows' are white. This is its only switch.
+    // SAFETY: nothing else runs yet, so no other thread can be reading the environment.
+    unsafe { std::env::set_var("SLINT_NO_MUDA", "1") };
     // BLACKWAX_TIMING prints when the list is ready, for the speed measurements.
     let started = std::env::var_os("BLACKWAX_TIMING").map(|_| std::time::Instant::now());
     let saved = settings::load(&settings::path());
@@ -67,8 +82,8 @@ fn main() -> Result<()> {
     let rows = Rc::new(rows::Rows::new(asks.clone()));
     ui.set_rows(ModelRc::from(rows.clone()));
     ui.set_volume(saved.volume as f32);
-    if let Some((r, g, b)) = settings::rgb(&saved.accent) {
-        ui.global::<Theme>().set_accent(slint::Color::from_rgb_u8(r, g, b));
+    if let Some(accent) = colour(&saved.accent) {
+        ui.global::<Theme>().set_accent(accent);
     }
     let app = Rc::new(App {
         ui: ui.clone_strong(),
@@ -77,13 +92,19 @@ fn main() -> Result<()> {
         settings: RefCell::new(saved),
         asks,
         generation: Cell::new(0),
-        place: RefCell::default(),
+        places: RefCell::new(vec![(View::Songs(SongSort::Name), String::new())]),
+        catalog: Arc::default(),
+        outputs: RefCell::default(),
+        queue_version: Cell::new(None),
+        keys: RefCell::new(None),
         query: RefCell::default(),
         busy: Cell::new(false),
         started: Cell::new(started),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     connect(&ui, &app);
+    ui.set_view_id("songs".into());
+    ui.set_accents(ModelRc::new(VecModel::from(ACCENTS.iter().filter_map(|a| colour(a)).collect::<Vec<_>>())));
     app.ui.set_signed_out(!blackwax_apple::user_token_file().exists());
     app.show();
     let _ = app.asks.send(Ask::Reload);
@@ -91,8 +112,12 @@ fn main() -> Result<()> {
     ui.run()?;
     // Lets go of the engine, which ends its process.
     APP.with(|a| a.borrow_mut().take());
-    app.save();
-    Ok(())
+    let settings = app.settings.borrow().clone();
+    settings::save(&settings::path(), &settings)
+}
+
+fn colour(hex: &str) -> Option<slint::Color> {
+    settings::rgb(hex).map(|(r, g, b)| slint::Color::from_rgb_u8(r, g, b))
 }
 
 fn connect(ui: &Main, app: &Rc<App>) {
@@ -108,11 +133,19 @@ fn connect(ui: &Main, app: &Rc<App>) {
         }};
     }
     on!(on_show, |app, id| {
-        *app.place.borrow_mut() = (!id.is_empty()).then(|| id.to_string());
+        let view = match id.as_str() {
+            "songs" => View::Songs(SongSort::Name),
+            "albums" => View::Albums,
+            "artists" => View::Artists,
+            id => View::Playlist(id.to_string()),
+        };
+        *app.places.borrow_mut() = vec![(view, String::new())];
+        app.ui.set_view_id(id);
         app.show();
     });
     on!(on_search, |app, text| {
         *app.query.borrow_mut() = text.trim().to_string();
+        app.places.borrow_mut().truncate(1);
         app.show();
     });
     on!(on_sort_by, |app, by| {
@@ -120,7 +153,50 @@ fn connect(ui: &Main, app: &Rc<App>) {
         app.show();
     });
     on!(on_play, |app, i| {
-        let _ = app.asks.send(Ask::Play { index: i.max(0) as usize });
+        let _ = app.asks.send(Ask::Open { index: i.max(0) as usize });
+    });
+    on!(on_enqueue, |app, i, next| {
+        let _ = app.asks.send(Ask::Enqueue { index: i.max(0) as usize, next });
+    });
+    on!(on_back, |app| {
+        if app.places.borrow().len() > 1 {
+            app.places.borrow_mut().pop();
+            app.show();
+        }
+    });
+    on!(on_search_online, |app, text| {
+        let text = text.trim().to_string();
+        if !text.is_empty() {
+            app.places.borrow_mut().truncate(1);
+            app.open(View::Online(text.clone()), format!("Apple Music: {text}"));
+        }
+    });
+    on!(on_queue_jump, |app, i| app.act(|p| p.jump(i as usize)));
+    on!(on_queue_remove, |app, i| app.act(|p| p.remove(i as usize)));
+    on!(on_open_panel, |app, panel| match panel {
+        1 => app.refresh(),
+        3 => app.list_outputs(),
+        _ => {}
+    });
+    on!(on_choose_output, |app, i| {
+        let id = (i as usize).checked_sub(1).and_then(|i| app.outputs.borrow().get(i).map(|o| o.id.clone()));
+        app.settings.borrow_mut().output = id.clone();
+        app.ui.set_output(i);
+        app.act(|p| p.set_output(id));
+        app.save();
+    });
+    on!(on_choose_accent, |app, c| {
+        app.settings.borrow_mut().accent = format!("#{:02x}{:02x}{:02x}", c.red(), c.green(), c.blue());
+        app.ui.global::<Theme>().set_accent(c);
+        app.save();
+    });
+    on!(on_sign_out, |app| {
+        app.act(Player::clear);
+        app.catalog.forget();
+        match blackwax_apple::forget_user_token() {
+            Ok(()) => app.ui.set_signed_out(true),
+            Err(e) => app.ui.set_status(format!("Signing out failed: {e:#}").into()),
+        }
     });
     on!(on_toggle, |app| app.act(Player::toggle));
     on!(on_next, |app| app.act(Player::next));
@@ -143,18 +219,58 @@ impl App {
         self.refresh();
     }
 
-    /// Lists what the sidebar, the filter and the sort say.
+    fn open(&self, view: View, title: String) {
+        self.places.borrow_mut().push((view, title));
+        self.show();
+    }
+
+    /// Lists what the sidebar, the filter, the sort and what was opened say.
     fn show(&self) {
-        let place = self.place.borrow().clone();
+        let (view, title) = self.places.borrow().last().cloned().expect("the sidebar's place always stays");
         let query = self.query.borrow().clone();
-        self.ui.set_view_id(place.as_deref().unwrap_or_default().into());
-        let view = match place {
-            _ if !query.is_empty() => View::Search(query),
-            Some(id) => View::Playlist(id),
-            None => View::Songs(SORTS[self.ui.get_sort().clamp(0, 3) as usize]),
+        let top = self.places.borrow().len() == 1;
+        let view = match view {
+            View::Albums if !query.is_empty() => View::SearchAlbums(query),
+            View::Artists if !query.is_empty() => View::SearchArtists(query),
+            _ if top && !query.is_empty() => View::Search(query),
+            View::Songs(_) => View::Songs(SORTS[self.ui.get_sort().clamp(0, 3) as usize]),
+            view => view,
         };
-        self.generation.set(self.generation.get() + 1);
-        let _ = self.asks.send(Ask::Show { generation: self.generation.get(), view });
+        self.ui.set_place(title.into());
+        self.ui.set_sortable(matches!(view, View::Songs(_)));
+        let generation = self.generation.get() + 1;
+        self.generation.set(generation);
+        if !view.is_online() {
+            let _ = self.asks.send(Ask::Show { generation, view });
+            return;
+        }
+        self.ui.set_status("Asking Apple Music...".into());
+        let catalog = self.catalog.clone();
+        std::thread::spawn(move || {
+            let found = catalog.fetch(&view);
+            on_ui(move |app| {
+                // Something else was opened meanwhile.
+                if app.generation.get() != generation {
+                    return;
+                }
+                app.ui.set_status("".into());
+                let lines = found.unwrap_or_else(|e| {
+                    app.failed("Apple Music did not answer", &e);
+                    Vec::new()
+                });
+                let _ = app.asks.send(Ask::Hold { generation, view, lines });
+            });
+        });
+    }
+
+    /// Says what went wrong, and asks for a sign-in when Apple no longer accepts this one.
+    fn failed(&self, what: &str, e: &anyhow::Error) {
+        let why = format!("{e:#}");
+        if why.contains("HTTP 401") || why.contains("HTTP 403") {
+            self.ui.set_signed_out(true);
+            self.catalog.forget();
+        }
+        self.ui.set_status(format!("{what}: {why}").into());
     }
 
     fn answer(&self, answer: Answer) {
@@ -166,12 +282,14 @@ impl App {
                 if let Some(t) = self.started.take() {
                     eprintln!("list ready after {} ms", t.elapsed().as_millis());
                 }
-                if count == 0 && self.query.borrow().is_empty() && self.place.borrow().is_none() && !self.ui.get_signed_out() {
+                if count == 0 && self.ui.get_sortable() && !self.ui.get_signed_out() {
                     self.first_sync();
                 }
             }
             Answer::Shown { .. } => {}
-            Answer::Page { generation, page, songs } => self.rows.page(generation, page, songs),
+            Answer::Page { generation, page, lines } => self.rows.page(generation, page, lines),
+            Answer::Open { view, title } => self.open(view, title),
+            Answer::Enqueue { songs, next } => self.act(|p| p.enqueue(songs, next)),
             Answer::Play(song) => self.act(|p| p.play(song)),
             Answer::Around { songs, index } => self.act(|p| p.surround(songs, index)),
             Answer::Playlists(lists) => {
@@ -218,6 +336,69 @@ impl App {
             Repeat::All => 1,
             Repeat::One => 2,
         });
+        if ui.get_panel() == 1 && self.queue_version.replace(Some(p.version())) != Some(p.version()) {
+            let next: Vec<_> = p
+                .upcoming(QUEUE_SHOWN)
+                .map(|(i, s)| Queued { index: i as i32, title: s.name.as_str().into(), artist: s.artist.as_str().into() })
+                .collect();
+            ui.set_queue_left(p.left() as i32);
+            ui.set_queue(ModelRc::new(VecModel::from(next)));
+        }
+        let shown = p.current().map(|s| Shown {
+            title: s.name.clone(),
+            artist: s.artist.clone(),
+            album: s.album.clone(),
+            status: match p.state() {
+                State::Playing | State::Loading => Status::Playing,
+                State::Paused => Status::Paused,
+                State::Stopped => Status::Stopped,
+            },
+            position,
+            duration,
+        });
+        let mut keys = self.keys.borrow_mut();
+        if shown.is_some() && keys.is_none() {
+            let pressed = Arc::new(|key| on_ui(move |app| app.media_key(key)));
+            let started = media_keys::start(pressed, |why| eprintln!("media keys are off: {why}"));
+            *keys = Some(started.inspect_err(|e| eprintln!("media keys are off: {e:#}")).ok());
+        }
+        if let Some(Some(keys)) = &*keys {
+            keys.update(shown.as_ref());
+        }
+    }
+
+    fn media_key(&self, key: MediaKey) {
+        let state = self.player.borrow().state();
+        let playing = matches!(state, State::Playing | State::Loading);
+        match key {
+            MediaKey::Next => self.act(Player::next),
+            MediaKey::Previous => self.act(Player::previous),
+            MediaKey::Play if !playing => self.act(Player::toggle),
+            MediaKey::Pause | MediaKey::Stop if playing => self.act(Player::toggle),
+            _ => {}
+        }
+    }
+
+    /// Asks Windows, off this thread, which outputs there are.
+    fn list_outputs(&self) {
+        std::thread::spawn(|| {
+            let found = outputs::list().unwrap_or_default();
+            on_ui(move |app| {
+                let chosen = app.settings.borrow().output.clone();
+                let mut names: Vec<slint::SharedString> = vec!["System default".into()];
+                names.extend(found.iter().map(|o| o.name.as_str().into()));
+                let mut at = chosen.as_ref().map_or(0, |id| found.iter().position(|o| o.id == *id).map_or(names.len(), |i| i + 1));
+                if at == names.len() && chosen.is_some() {
+                    // Playback uses the default meanwhile; choosing this row again changes nothing.
+                    names.push("Your chosen output (not connected)".into());
+                } else {
+                    at = at.min(names.len() - 1);
+                }
+                app.ui.set_outputs(ModelRc::new(VecModel::from(names)));
+                app.ui.set_output(at as i32);
+                *app.outputs.borrow_mut() = found;
+            });
+        });
     }
 
     fn set_busy(&self, busy: bool, status: &str) {
@@ -248,12 +429,8 @@ impl App {
                     app.show();
                 }
                 Err(e) => {
-                    let why = format!("{e:#}");
-                    // Apple's answer to a sign-in that has expired or was revoked.
-                    if why.contains("HTTP 401") || why.contains("HTTP 403") {
-                        app.ui.set_signed_out(true);
-                    }
-                    app.set_busy(false, &format!("Sync failed: {why}"));
+                    app.set_busy(false, "");
+                    app.failed("Sync failed", &e);
                 }
             });
         });
@@ -272,6 +449,7 @@ impl App {
                 Ok(Some(0)) => {
                     app.set_busy(false, "");
                     app.ui.set_signed_out(false);
+                    app.catalog.forget();
                     app.sync();
                 }
                 Ok(Some(2)) => app.set_busy(false, ""),
@@ -281,10 +459,14 @@ impl App {
         });
     }
 
+    /// Saves in the background; closing the window saves once more, and waits.
     fn save(&self) {
-        if let Err(e) = settings::save(&settings::path(), &self.settings.borrow()) {
-            eprintln!("saving the settings failed: {e:#}");
-        }
+        let settings = self.settings.borrow().clone();
+        std::thread::spawn(move || {
+            if let Err(e) = settings::save(&settings::path(), &settings) {
+                eprintln!("saving the settings failed: {e:#}");
+            }
+        });
     }
 }
 

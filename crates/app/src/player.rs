@@ -38,6 +38,8 @@ pub struct Player<E> {
     failures: u32,
     message: String,
     sign_in: bool,
+    /// Counts changes to the queue, so the panel is rebuilt only then.
+    version: u64,
 }
 
 impl<E: EngineLink> Player<E> {
@@ -54,6 +56,7 @@ impl<E: EngineLink> Player<E> {
             failures: 0,
             message: String::new(),
             sign_in: false,
+            version: 0,
         }
     }
 
@@ -78,6 +81,62 @@ impl<E: EngineLink> Player<E> {
     pub fn repeat(&self) -> Repeat {
         self.queue.repeat()
     }
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
+    /// The next `n` songs with their places in the queue.
+    pub fn upcoming(&self, n: usize) -> impl Iterator<Item = (usize, &Song)> {
+        let from = self.queue.pos().map_or(0, |p| p + 1);
+        self.queue.entries().iter().enumerate().skip(from).take(n).map(|(i, e)| (i, &*e.song))
+    }
+
+    /// How many songs come after this one.
+    pub fn left(&self) -> usize {
+        self.queue.len() - self.queue.pos().map_or(0, |p| p + 1)
+    }
+
+    /// Plays the queue's song `index`.
+    pub fn jump(&mut self, index: usize) {
+        self.failures = 0;
+        if self.queue.jump(index) {
+            self.start(0.0);
+        }
+    }
+
+    pub fn remove(&mut self, index: usize) {
+        if self.queue.remove(index) {
+            self.version += 1;
+            self.prefetch();
+        }
+    }
+
+    /// Queues songs after this one or after everything; with nothing playing, they play.
+    pub fn enqueue(&mut self, songs: Vec<Arc<Song>>, next: bool) {
+        if songs.is_empty() {
+            return;
+        }
+        self.version += 1;
+        if self.queue.current().is_none() {
+            self.queue.replace(songs, &mut self.rng);
+            self.start(0.0);
+        } else if next {
+            self.queue.insert_next(songs);
+        } else {
+            self.queue.add(songs);
+        }
+        self.prefetch();
+    }
+
+    /// Signed out: nothing plays and nothing is queued.
+    pub fn clear(&mut self) {
+        self.stop();
+        self.send(Command::Shutdown);
+        self.queue.replace(Vec::<Arc<Song>>::new(), &mut self.rng);
+        self.message.clear();
+        self.version += 1;
+    }
+
     /// True once after Apple refused the sign-in, or there was none.
     pub fn take_sign_in(&mut self) -> bool {
         std::mem::take(&mut self.sign_in)
@@ -102,6 +161,7 @@ impl<E: EngineLink> Player<E> {
         self.queue.replace(songs, &mut self.rng);
         self.queue.jump(index);
         self.queue.set_shuffle(shuffle, &mut self.rng);
+        self.version += 1;
         if self.state == State::Playing {
             self.prefetch();
         }
@@ -164,6 +224,7 @@ impl<E: EngineLink> Player<E> {
     pub fn toggle_shuffle(&mut self) {
         let on = !self.queue.shuffle();
         self.queue.set_shuffle(on, &mut self.rng);
+        self.version += 1;
         self.prefetch();
     }
 
@@ -251,6 +312,7 @@ impl<E: EngineLink> Player<E> {
 
     /// Starts the current song, or the first after it that Apple Music can play.
     fn start(&mut self, position: f64) {
+        self.version += 1;
         let mut position = position;
         for _ in 0..self.queue.len() {
             let Some(song) = self.queue.current() else { break };
@@ -450,6 +512,32 @@ mod tests {
         assert_eq!(p.engine.take_sent(), [Command::Seek { position: 0.0 }]);
         p.previous();
         assert_eq!(p.engine.take_sent(), [play("a", None)]);
+    }
+
+    #[test]
+    fn queued_songs_go_where_asked_and_can_be_taken_out() {
+        let mut p = playing(&["a", "b"], 0);
+        p.enqueue(vec![song("n")], true);
+        p.enqueue(vec![song("z")], false);
+        let names = |p: &Player<_>| p.upcoming(9).map(|(i, s)| format!("{i}{}", s.name)).collect::<Vec<_>>();
+        assert_eq!(names(&p), ["1n", "2b", "3z"]);
+        p.engine.take_sent();
+        p.remove(2);
+        assert_eq!((names(&p), p.left()), (vec!["1n".into(), "2z".into()], 2));
+        assert_eq!(p.engine.take_sent(), [Command::Prefetch { catalog_ids: vec!["n".into(), "z".into()] }]);
+        p.jump(2);
+        assert_eq!(p.engine.take_sent(), [play("z", None)]);
+    }
+
+    #[test]
+    fn queueing_onto_nothing_plays_and_clearing_forgets_everything() {
+        let mut p = Player::new(RecordingEngine::default());
+        p.enqueue(vec![song("a"), song("b")], false);
+        assert_eq!(p.engine.take_sent(), [play("a", None)]);
+        p.clear();
+        assert!(p.current().is_none() && p.left() == 0 && p.state() == State::Stopped);
+        p.toggle();
+        assert_eq!(p.engine.take_sent(), [Command::Stop, Command::Shutdown]);
     }
 
     #[test]

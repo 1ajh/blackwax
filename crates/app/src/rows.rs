@@ -1,9 +1,8 @@
 //! The list's rows, fetched a page at a time as they come on screen. A row not here yet is blank
 //! until its page arrives.
 
-use crate::worker::{Ask, PAGE};
+use crate::worker::{Ask, Line, PAGE};
 use crate::Row;
-use blackwax_library::Song;
 use slint::{Model, ModelNotify, ModelTracker};
 use std::any::Any;
 use std::cell::{Cell, RefCell};
@@ -28,18 +27,18 @@ impl Rows {
     }
 
     /// Lists something else.
-    pub fn reset(&self, generation: u64, count: usize, first: Vec<Song>) {
+    pub fn reset(&self, generation: u64, count: usize, first: Vec<Line>) {
         self.generation.set(generation);
         self.count.set(count);
         *self.pages.borrow_mut() = HashMap::from([(0, Some(first.iter().map(row).collect()))]);
         self.notify.reset();
     }
 
-    pub fn page(&self, generation: u64, page: usize, songs: Vec<Song>) {
+    pub fn page(&self, generation: u64, page: usize, lines: Vec<Line>) {
         if generation != self.generation.get() {
             return;
         }
-        let n = songs.len();
+        let n = lines.len();
         {
             let mut pages = self.pages.borrow_mut();
             if pages.len() >= KEEP {
@@ -47,7 +46,7 @@ impl Rows {
                     pages.remove(&far);
                 }
             }
-            pages.insert(page, Some(songs.iter().map(row).collect()));
+            pages.insert(page, Some(lines.iter().map(row).collect()));
         }
         (page * PAGE..page * PAGE + n).for_each(|i| self.notify.row_changed(i));
     }
@@ -83,8 +82,28 @@ impl Model for Rows {
     }
 }
 
-fn row(s: &Song) -> Row {
+fn row(line: &Line) -> Row {
+    let other = |kind, title: &str, artist: &str, album: String| Row {
+        kind,
+        title: title.into(),
+        artist: artist.into(),
+        album: album.into(),
+        ..Row::default()
+    };
+    let songs = |n: usize| match n {
+        0 => String::new(),
+        1 => "1 song".into(),
+        n => format!("{n} songs"),
+    };
+    let s = match line {
+        Line::Song(s) => s,
+        Line::Album(a) => return other(1, &a.name, &a.artist, a.year.map(|y| y.to_string()).unwrap_or_default()),
+        Line::Artist(a, n) => return other(2, &a.name, "", songs(*n)),
+        Line::Playlist(p) => return other(3, &p.name, p.curator.as_deref().unwrap_or_default(), songs(p.track_count.unwrap_or(0) as usize)),
+        Line::Heading(h) => return other(4, h, "", String::new()),
+    };
     Row {
+        kind: 0,
         id: s.catalog_id.as_deref().unwrap_or_default().into(),
         title: s.name.as_str().into(),
         artist: s.artist.as_str().into(),
@@ -107,8 +126,8 @@ pub fn clock(seconds: f64) -> String {
 mod tests {
     use super::*;
 
-    fn song(i: usize) -> Song {
-        Song { name: format!("s{i}"), ..Song::default() }
+    fn song(i: usize) -> Line {
+        Line::Song(std::sync::Arc::new(blackwax_library::Song { name: format!("s{i}"), ..Default::default() }))
     }
 
     #[test]
