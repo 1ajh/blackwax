@@ -27,7 +27,7 @@
 
 use crate::apple::Client;
 use crate::drm::Drm;
-use crate::fatal::{fatal_of, forget_dev_token, playready_unavailable, start_client, told, user_token_present, Fatal};
+use crate::fatal::{fatal_of, forget_dev_token, playready_unavailable, start_client, told, Fatal};
 use crate::meter;
 use crate::outbox::Outbox;
 use crate::player::{is_no_license, load_seed, prepare, retire, save_seed, Prepared, Track, TrackEvent, Waker};
@@ -219,10 +219,7 @@ pub fn serve() -> Result<()> {
                 let overridden = std::env::var("BLACKWAX_DEV_TOKEN").is_ok_and(|t| !t.trim().is_empty());
                 forget_dev_token(&crate::apple::cache_dir().join("dev-token.txt"), started, overridden)
             },
-            || {
-                let env = std::env::var("BLACKWAX_USER_TOKEN").ok();
-                user_token_present(env.as_deref(), &crate::apple::user_token_file())
-            },
+            blackwax_apple::has_user_token,
         )
     });
     let drm = match Drm::open() {

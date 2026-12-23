@@ -186,13 +186,6 @@ pub fn forget_dev_token(file: &Path, since: std::time::SystemTime, overridden: b
     cached_before && std::fs::remove_file(file).is_ok()
 }
 
-/// Whether a user token is set up where blackwax-apple looks for one: `env` (`BLACKWAX_USER_TOKEN`) not
-/// blank, or a token `file` that is not empty. Only the file's size is looked at, never what it
-/// holds.
-pub fn user_token_present(env: Option<&str>, file: &Path) -> bool {
-    env.is_some_and(|t| !t.trim().is_empty()) || std::fs::metadata(file).is_ok_and(|m| m.len() > 0)
-}
-
 /// Windows' PlayReady module did not start: the verdict, with a reason told by the Windows error
 /// code under `e`.
 pub fn playready_unavailable(e: &anyhow::Error) -> Fatal {
@@ -379,20 +372,6 @@ mod tests {
         std::fs::write(&file, "stand-in").unwrap();
         assert!(!forget_dev_token(&file, now - hour, false));
         assert!(file.exists());
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn a_user_token_is_present_when_the_variable_or_the_file_has_one() {
-        let dir = temp_dir("user-token");
-        let file = dir.join("user-token.txt");
-        assert!(!user_token_present(None, &file));
-        assert!(!user_token_present(Some("  "), &file));
-        assert!(user_token_present(Some("stand-in"), &file));
-        std::fs::write(&file, "").unwrap();
-        assert!(!user_token_present(None, &file));
-        std::fs::write(&file, "stand-in").unwrap();
-        assert!(user_token_present(None, &file));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

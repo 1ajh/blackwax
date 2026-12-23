@@ -266,6 +266,27 @@ impl Library {
         stats
     }
 
+    /// Empties the library for good (signing out): nothing of it stays in the database file, its
+    /// WAL or a damaged copy [`Library::open`] set aside. Other connections may stay open.
+    pub fn clear(&mut self) -> Result<()> {
+        *self.album_index.get_mut() = None;
+        *self.name_index.get_mut() = None;
+        schema::clear(&mut self.conn)?;
+        // The zeros have to be in the file before it is cut shorter.
+        anyhow::ensure!(sync::truncate_wal(&self.conn)?, "another program is still reading the library");
+        self.conn.execute_batch("VACUUM").context("shrinking the library file")?;
+        sync::truncate_wal(&self.conn)?;
+        if let Some(path) = self.conn.path().filter(|p| !p.is_empty()) {
+            for suffix in [".bad", ".bad-wal"] {
+                match std::fs::remove_file(format!("{path}{suffix}")) {
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e).context("deleting a damaged library"),
+                    _ => {}
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Up to `limit` songs matching every whitespace-separated term of `query` as a prefix of a
     /// word in the name, artist or album (case and diacritic insensitive). Best matches first:
     /// name hits above artist hits above album hits, then shorter names. An empty query (or one

@@ -111,6 +111,8 @@ pub enum Ask {
     },
     /// The library changed: open it again.
     Reload,
+    /// Signed out: empty the library.
+    Forget,
 }
 
 #[derive(Debug)]
@@ -151,7 +153,7 @@ pub fn run(open: impl Fn() -> anyhow::Result<Library>, asks: Receiver<Ask>, answ
         let mut batch = vec![first];
         batch.extend(asks.try_iter());
         for ask in current(batch) {
-            if matches!(ask, Ask::Reload) {
+            if matches!(ask, Ask::Reload) || (matches!(ask, Ask::Forget) && worker.library.is_none()) {
                 library_wanted = true;
             }
             if std::mem::take(&mut library_wanted) {
@@ -205,6 +207,10 @@ struct Worker {
 
 impl Worker {
     fn handle(&mut self, ask: Ask, answer: &impl Fn(Answer)) -> anyhow::Result<()> {
+        if let (Ask::Forget, Some(library)) = (&ask, &mut self.library) {
+            self.held.clear();
+            library.clear()?;
+        }
         let Some(library) = &self.library else { return Ok(()) };
         match ask {
             Ask::Show { generation, view } => {
@@ -259,7 +265,7 @@ impl Worker {
                 };
                 answer(Answer::Enqueue { songs, next });
             }
-            Ask::Reload => {
+            Ask::Reload | Ask::Forget => {
                 let lists = library.playlists()?;
                 answer(Answer::Playlists(lists.into_iter().filter_map(|p| Some((p.library_id.or(p.catalog_id)?, p.name))).collect()));
             }
@@ -383,6 +389,14 @@ mod tests {
         assert!(matches!(&first[..], [Line::Artist(_, 200), Line::Artist(_, 100)]), "{first:?}");
         let got = answers(vec![show(1, View::Artist("beyonce".into()))]);
         assert!(matches!(&got[..], [Answer::Shown { count: 200, .. }]), "{got:?}");
+    }
+
+    #[test]
+    fn forgetting_empties_the_library_and_the_sidebar() {
+        let songs = |generation| show(generation, View::Songs(SongSort::Name));
+        let got = answers(vec![Ask::Forget, songs(1)]);
+        let [Answer::Playlists(lists), Answer::Shown { count: 0, first, .. }] = &got[..] else { panic!("{got:?}") };
+        assert!(lists.is_empty() && first.is_empty());
     }
 
     #[test]

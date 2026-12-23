@@ -8,6 +8,7 @@ mod player;
 mod plugins;
 mod rows;
 mod settings;
+mod sync;
 mod worker;
 
 slint::include_modules!();
@@ -26,6 +27,7 @@ use settings::Settings;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
 use worker::{Answer, Ask, View};
@@ -72,6 +74,8 @@ struct App {
     lyrics: RefCell<(Option<String>, Vec<LyricLine>)>,
     clock: std::time::Instant,
     busy: Cell<bool>,
+    /// Set by signing out: stops the sync that runs.
+    stop_sync: RefCell<Arc<AtomicBool>>,
     started: Cell<Option<std::time::Instant>>,
 }
 
@@ -114,20 +118,24 @@ fn main() -> Result<()> {
         lyrics: RefCell::default(),
         clock: std::time::Instant::now(),
         busy: Cell::new(false),
+        stop_sync: RefCell::default(),
         started: Cell::new(started),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     connect(&ui, &app);
     ui.set_view_id("songs".into());
     ui.set_accents(ModelRc::new(VecModel::from(ACCENTS.iter().filter_map(|a| colour(a)).collect::<Vec<_>>())));
-    app.ui.set_signed_out(!blackwax_apple::user_token_file().exists());
+    let signed_out = !blackwax_apple::user_token_file().exists();
+    app.ui.set_signed_out(signed_out);
     let (own_key, own_app) = plugins::Plugins::needs_own();
     ui.set_lastfm_own_key(own_key);
     ui.set_discord_own_app(own_app);
     ui.set_plugins(ModelRc::new(VecModel::from(vec![PluginState::default(); 3])));
     plugins::Plugins::resume(app.settings.borrow().discord);
     app.show();
-    let _ = app.asks.send(Ask::Reload);
+    // Again when signed out: the program may have been closed before it was done emptying.
+    let from_env = std::env::var_os("BLACKWAX_USER_TOKEN").is_some();
+    let _ = app.asks.send(if signed_out && !from_env { Ask::Forget } else { Ask::Reload });
     app.refresh();
     ui.run()?;
     // Lets go of the engine, which ends its process.
@@ -221,7 +229,7 @@ fn connect(ui: &Main, app: &Rc<App>) {
         app.act(Player::clear);
         app.catalog.forget();
         match blackwax_apple::forget_user_token() {
-            Ok(()) => app.ui.set_signed_out(true),
+            Ok(()) => app.signed_out(),
             Err(e) => app.ui.set_status(format!("Signing out failed: {e:#}").into()),
         }
     });
@@ -294,7 +302,7 @@ impl App {
     fn failed(&self, what: &str, e: &anyhow::Error) {
         let why = format!("{e:#}");
         if why.contains("HTTP 401") || why.contains("HTTP 403") {
-            self.ui.set_signed_out(true);
+            self.refused();
             self.catalog.forget();
         }
         self.ui.set_status(if blackwax_apple::offline(e) { NO_CONNECTION.into() } else { format!("{what}: {why}").into() });
@@ -336,8 +344,28 @@ impl App {
             self.refresh();
         }
         if sign_in {
+            self.refused();
+        }
+    }
+
+    /// Apple no longer accepts the sign-in: asks for a new one, and keeps the library.
+    fn refused(&self) {
+        if !self.ui.get_signed_out() {
+            self.ui.set_expired(true);
             self.ui.set_signed_out(true);
         }
+    }
+
+    /// Signed out on purpose: nothing of the library stays on this PC.
+    fn signed_out(&self) {
+        self.stop_sync.borrow().store(true, Ordering::SeqCst);
+        self.ui.set_expired(false);
+        self.ui.set_signed_out(true);
+        self.ui.set_status(if self.busy.get() { "Stopping the sync..." } else { "" }.into());
+        let _ = self.asks.send(Ask::Forget);
+        *self.places.borrow_mut() = vec![(View::Songs(SongSort::Name), String::new())];
+        self.ui.set_view_id("songs".into());
+        self.show();
     }
 
     /// Puts the player's state on screen. Slint redraws only what changed.
@@ -528,10 +556,15 @@ impl App {
             return;
         }
         self.set_busy(true, "Syncing...");
-        std::thread::spawn(|| {
-            let result = sync_library();
+        let stop = Arc::new(AtomicBool::new(false));
+        *self.stop_sync.borrow_mut() = stop.clone();
+        std::thread::spawn(move || {
+            let result = sync_library(&stop);
             on_ui(move |app| match result {
-                Ok(songs) => {
+                Ok(None) => app.set_busy(false, ""),
+                // Signed out before it began.
+                Err(_) if stop.load(Ordering::SeqCst) => app.set_busy(false, ""),
+                Ok(Some(songs)) => {
                     app.set_busy(false, &format!("{songs} songs"));
                     let _ = app.asks.send(Ask::Reload);
                     app.show();
@@ -556,6 +589,7 @@ impl App {
             on_ui(move |app| match done.map(|s| s.code()) {
                 Ok(Some(0)) => {
                     app.set_busy(false, "");
+                    app.ui.set_expired(false);
                     app.ui.set_signed_out(false);
                     app.catalog.forget();
                     app.sync();
@@ -578,11 +612,11 @@ impl App {
     }
 }
 
-fn sync_library() -> Result<usize> {
+fn sync_library(stop: &AtomicBool) -> Result<Option<usize>> {
     let client = blackwax_apple::Client::new()?;
     let mut library = blackwax_library::open(&blackwax_library::default_path()).context("opening the library")?;
     let mut last = std::time::Instant::now();
-    let stats = library.sync(&client, &mut |p| {
+    sync::run(&mut library, &client, stop, &mut |p| {
         if last.elapsed().as_millis() > 200 {
             last = std::time::Instant::now();
             on_ui(move |app| {
@@ -590,6 +624,5 @@ fn sync_library() -> Result<usize> {
                 app.ui.set_status(format!("Syncing {}: {}{total}", p.stage, p.done).into());
             });
         }
-    })?;
-    Ok(stats.songs)
+    })
 }

@@ -674,6 +674,39 @@ fn a_damaged_library_file_is_set_aside_and_replaced() {
     assert_eq!(names(&lib.search("refilled", 10).unwrap()), ["Refilled"]);
 }
 
+/// Signing out: no name may stay behind in the file, its WAL or a damaged copy set aside earlier.
+#[test]
+fn clear_leaves_no_name_on_disk_while_another_connection_is_open() {
+    let _g = serial();
+    let db = TempDb::new("clear");
+    let mut lib = Library::open(db.path()).unwrap();
+    let songs = (0..2000).map(|i| song(&i.to_string(), &format!("Secretname {i}"), "Hiddenartist", "B")).collect();
+    sync(&mut lib, &FakeSource { songs, ..FakeSource::default() });
+    let on_disk = || {
+        let dir = std::fs::read_dir(db.path().parent().unwrap()).unwrap();
+        let files: Vec<_> = dir.map(|f| f.unwrap().path()).filter(|p| !p.to_string_lossy().ends_with("-shm")).collect();
+        files.iter().any(|p| std::fs::read(p).unwrap().windows(10).any(|w| w.eq_ignore_ascii_case(b"Secretname")))
+    };
+    assert!(on_disk(), "the check finds a name that is there");
+    std::fs::write(db.path().with_file_name("library.db.bad"), b"Secretname").unwrap();
+    std::fs::write(db.path().with_file_name("library.db.bad-wal"), b"Secretname").unwrap();
+    // A sync has its own connection open while it asks Apple.
+    let mut other = Library::open(db.path()).unwrap();
+    assert_eq!(other.search("secretname", 10).unwrap().len(), 10);
+
+    lib.clear().unwrap();
+
+    assert!(!on_disk());
+    for l in [&lib, &other] {
+        assert_eq!(l.song_count().unwrap(), 0);
+        assert_eq!(l.last_synced().unwrap(), None);
+        assert!(l.search("secretname", 10).unwrap().is_empty());
+        assert!(l.search_artists("hiddenartist", 10).unwrap().is_empty());
+    }
+    sync(&mut other, &FakeSource { songs: vec![song("1", "Refilled", "A", "B")], ..FakeSource::default() });
+    assert_eq!(names(&lib.search("refilled", 10).unwrap()), ["Refilled"]);
+}
+
 /// A reader busy on its own connection (the UI) must not leave the sync's whole WAL behind.
 #[test]
 fn sync_truncates_the_wal_while_another_connection_keeps_reading() {

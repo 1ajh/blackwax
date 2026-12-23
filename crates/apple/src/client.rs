@@ -4,7 +4,7 @@
 use anyhow::{anyhow, bail, Context, Result};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -383,10 +383,15 @@ pub fn has_user_token() -> bool {
 }
 
 fn load_user_token() -> Option<String> {
-    if let Some(t) = std::env::var("BLACKWAX_USER_TOKEN").ok().filter(|t| !t.trim().is_empty()) {
+    user_token_from(std::env::var("BLACKWAX_USER_TOKEN").ok(), &user_token_file())
+}
+
+/// A saved sign-in that cannot be decrypted counts as none: only signing in again helps.
+fn user_token_from(env: Option<String>, file: &Path) -> Option<String> {
+    if let Some(t) = env.filter(|t| !t.trim().is_empty()) {
         return Some(t.trim().to_string());
     }
-    let t = blackwax_secrets::load(&user_token_file()).unwrap_or_else(|e| {
+    let t = blackwax_secrets::load(file).unwrap_or_else(|e| {
         eprintln!("{e:#}");
         None
     })?;
@@ -568,5 +573,24 @@ mod token_status_tests {
         let e = token_status(502, &body).unwrap_err().to_string();
         assert!(e.len() < 300, "{}", e.len());
         assert!(t.elapsed().as_millis() < 500, "{:?}", t.elapsed());
+    }
+}
+
+#[cfg(test)]
+mod user_token_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_sign_in_that_can_be_read_counts() {
+        let dir = std::env::temp_dir().join(format!("blackwax-user-token-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("user-token.dat");
+        assert_eq!(user_token_from(None, &file), None);
+        assert_eq!(user_token_from(Some(" stand-in ".into()), &file).as_deref(), Some("stand-in"));
+        std::fs::write(&file, "not encrypted by Windows").unwrap();
+        assert_eq!(user_token_from(None, &file), None);
+        blackwax_secrets::save(&file, "saved").unwrap();
+        assert_eq!(user_token_from(Some("  ".into()), &file).as_deref(), Some("saved"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

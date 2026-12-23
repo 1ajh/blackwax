@@ -132,17 +132,20 @@ pub fn sync(conn: &mut Connection, source: &dyn LibrarySource, progress: &mut dy
 /// (replaying a full-library WAL costs that open tens of milliseconds). A reader in the middle of
 /// a query still holds the previous snapshot; the checkpoint waits for it, a bounded number of
 /// times. Best effort: if a reader never lets go, the WAL is truncated at the next clean close.
-fn truncate_wal(conn: &Connection) -> Result<()> {
+/// True when it is empty now.
+pub fn truncate_wal(conn: &Connection) -> Result<bool> {
     conn.busy_timeout(CHECKPOINT_WAIT)?;
+    let mut empty = false;
     for _ in 0..CHECKPOINT_ATTEMPTS {
         // Columns: busy, frames in the WAL, frames checkpointed. Busy is 0 once it is empty.
         let busy = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get::<_, i64>(0));
         if matches!(busy, Ok(0)) {
+            empty = true;
             break;
         }
     }
     conn.busy_timeout(schema::BUSY_TIMEOUT)?;
-    Ok(())
+    Ok(empty)
 }
 
 /// Folded keys of one song, computed once for all the sorts.

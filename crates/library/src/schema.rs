@@ -153,12 +153,26 @@ pub fn ensure(conn: &mut Connection) -> Result<()> {
     // Another process may have rebuilt it while this one waited for the write lock.
     let version: i64 = tx.pragma_query_value(None, "user_version", |r| r.get(0))?;
     if version != VERSION {
-        drop_everything(&tx)?;
-        tx.execute_batch(CREATE).context("creating the library schema")?;
-        tx.execute("INSERT INTO songs_fts(songs_fts, rank) VALUES ('hashsize', ?1)", [FTS_HASH_BYTES])?;
-        tx.pragma_update(None, "user_version", VERSION)?;
+        rebuild(&tx)?;
     }
     tx.commit().context("committing the library schema")?;
+    Ok(())
+}
+
+/// Empties the database, overwriting the old rows with zeros: Windows does not let the file
+/// shrink while another connection has it mapped, so what was in it has to go first.
+pub fn clear(conn: &mut Connection) -> Result<()> {
+    conn.pragma_update(None, "secure_delete", true)?;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    rebuild(&tx)?;
+    tx.commit().context("emptying the library")
+}
+
+fn rebuild(conn: &Connection) -> Result<()> {
+    drop_everything(conn)?;
+    conn.execute_batch(CREATE).context("creating the library schema")?;
+    conn.execute("INSERT INTO songs_fts(songs_fts, rank) VALUES ('hashsize', ?1)", [FTS_HASH_BYTES])?;
+    conn.pragma_update(None, "user_version", VERSION)?;
     Ok(())
 }
 
