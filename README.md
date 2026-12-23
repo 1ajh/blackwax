@@ -84,9 +84,14 @@ Right-click a row to play it next or add it to the queue.
 ## Plugins
 
 Turn them on in Settings. ListenBrainz needs the token from your
-[settings page](https://listenbrainz.org/settings/). A build without its own keys asks for a
-[Last.fm API key](https://www.last.fm/api/account/create) or a
-[Discord application ID](https://discord.com/developers/applications); both are free.
+[settings page](https://listenbrainz.org/settings/). A build without its own Last.fm key asks for
+[one of yours](https://www.last.fm/api/account/create): making one needs Last.fm Pro, but it
+[keeps scrobbling](https://support.last.fm/t/api-keys-will-require-pro-from-1st-december/121030)
+when Pro ends. Discord needs only its desktop app.
+
+Without a key, [Pano Scrobbler](https://github.com/kawaiiDango/pano-scrobbler) can scrobble to Last.fm
+instead. It is a separate free app that reads the song from Windows' media overlay: play something,
+then allow Farfromthetree in its list of apps. Leave scrobbling off here, or plays count twice.
 
 Plugins are part of the program. [CONTRIBUTING.md](CONTRIBUTING.md) shows how to add one.
 

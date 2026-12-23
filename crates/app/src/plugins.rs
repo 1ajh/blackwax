@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 /// Farfromthetree's application at Discord. Not a secret: Discord shows it to everyone.
-const DISCORD_APP: &str = "";
+const DISCORD_APP: &str = "1585405456724000960";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Id {
