@@ -1,4 +1,4 @@
-//! The engine protocol: the `blackwax` TUI drives `blackwax-engine serve` over its stdin/stdout, one JSON
+//! The engine protocol: the `farfromthetree` TUI drives `farfromthetree-engine serve` over its stdin/stdout, one JSON
 //! object per line. Commands go in, events come out. stderr is free-form logging.
 //!
 //! The engine is a separate process because Windows' PlayReady stack starts a display-polling

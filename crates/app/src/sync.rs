@@ -1,7 +1,7 @@
 //! A library sync that signing out can stop.
 
 use anyhow::{ensure, Result};
-use blackwax_library::{Album, Library, LibrarySource, Playlist, Song, SyncProgress};
+use farfromthetree_library::{Album, Library, LibrarySource, Playlist, Song, SyncProgress};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Syncs `library` and returns its number of songs, or None when `stop` was set meanwhile: then
@@ -94,7 +94,7 @@ mod tests {
     #[test]
     fn a_sync_nobody_stops_fills_the_library() {
         let stop = AtomicBool::new(false);
-        let mut library = blackwax_library::open_in_memory().unwrap();
+        let mut library = farfromthetree_library::open_in_memory().unwrap();
         assert_eq!(run(&mut library, &Fake { stop: &stop, during: "" }, &stop, &mut |_| {}).unwrap(), Some(1));
         assert_eq!(library.song_count().unwrap(), 1);
     }
@@ -102,7 +102,7 @@ mod tests {
     #[test]
     fn signing_out_during_the_fetch_leaves_the_library_empty() {
         let stop = AtomicBool::new(false);
-        let mut library = blackwax_library::open_in_memory().unwrap();
+        let mut library = farfromthetree_library::open_in_memory().unwrap();
         assert_eq!(run(&mut library, &Fake { stop: &stop, during: "songs" }, &stop, &mut |_| {}).unwrap(), None);
         assert_eq!(library.song_count().unwrap(), 0);
     }
@@ -110,7 +110,7 @@ mod tests {
     #[test]
     fn signing_out_while_it_is_being_saved_leaves_the_library_empty() {
         let stop = AtomicBool::new(false);
-        let mut library = blackwax_library::open_in_memory().unwrap();
+        let mut library = farfromthetree_library::open_in_memory().unwrap();
         let mut progress = |p: SyncProgress| {
             if p.stage == "done" {
                 stop.store(true, Ordering::SeqCst);

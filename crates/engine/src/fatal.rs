@@ -1,13 +1,13 @@
 //! Failures after which the engine cannot play any song, told to the app as a fatal `Error` (see
-//! blackwax_protocol) right before the engine exits: Apple refusing the user's sign-in token, no
+//! farfromthetree_protocol) right before the engine exits: Apple refusing the user's sign-in token, no
 //! sign-in token set up at all, and Windows' PlayReady module not starting. Every other failure
 //! is about one song.
 //!
 //! A refused token is told by its HTTP status (401 or 403) alone, never by the words Apple sent
 //! with it, and only for the calls that carry the token (the storefront check, webPlayback and
-//! the license server; segment downloads carry none). blackwax-apple reports a status as text in front
+//! the license server; segment downloads carry none). farfromthetree-apple reports a status as text in front
 //! of the body ("license HTTP 401: ..."), so the status is read from that fixed prefix of the
-//! exact call that failed, where the engine makes the call. A test reads blackwax-apple's source to
+//! exact call that failed, where the engine makes the call. A test reads farfromthetree-apple's source to
 //! check that wording, so a rewording there fails here instead of silently making refused
 //! tokens per-song again.
 
@@ -17,15 +17,15 @@ use windows::Win32::Foundation::{E_ACCESSDENIED, REGDB_E_CLASSNOTREG};
 use windows::Win32::Media::MediaFoundation::MF_E_NOT_AVAILABLE;
 
 /// What the app is told when Apple refuses the token (it then opens Apple's sign-in window).
-pub const TOKEN_REFUSED: &str = blackwax_protocol::SIGN_IN_REFUSED;
+pub const TOKEN_REFUSED: &str = farfromthetree_protocol::SIGN_IN_REFUSED;
 /// What the app is told when no token is set up at all.
-pub const NO_TOKEN: &str = blackwax_protocol::SIGN_IN_MISSING;
+pub const NO_TOKEN: &str = farfromthetree_protocol::SIGN_IN_MISSING;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fatal {
     /// Apple answered 401 or 403 to a request carrying the user token.
     TokenRefused { status: u16 },
-    /// No user token is set up (neither `BLACKWAX_USER_TOKEN` nor the token file): no request was
+    /// No user token is set up (neither `FARFROMTHETREE_USER_TOKEN` nor the token file): no request was
     /// made, so reporting it cannot repeat any.
     NoToken,
     /// Windows' PlayReady module could not be created; `reason` is short and plain.
@@ -55,7 +55,7 @@ impl Fatal {
     }
 }
 
-/// A request that carries the user token, by the text blackwax-apple puts in front of its status.
+/// A request that carries the user token, by the text farfromthetree-apple puts in front of its status.
 #[derive(Clone, Copy, Debug)]
 pub enum Call {
     /// GET /v1/me/storefront: the first request `Client::new` makes with the token.
@@ -130,8 +130,8 @@ pub fn check_token(e: anyhow::Error, call: Call) -> anyhow::Error {
 
 /// What the app is told about a failed song: that Apple cannot be reached, or the error itself.
 pub fn told(e: &anyhow::Error) -> String {
-    if blackwax_apple::offline(e) {
-        blackwax_protocol::NO_CONNECTION.into()
+    if farfromthetree_apple::offline(e) {
+        farfromthetree_protocol::NO_CONNECTION.into()
     } else {
         format!("{e:#}")
     }
@@ -142,14 +142,14 @@ pub fn fatal_of(e: &anyhow::Error) -> Option<&Fatal> {
     e.downcast_ref::<Fatal>()
 }
 
-/// Starts the Apple client with `new` (blackwax-apple's `Client::new`) and tells what a failure means:
+/// Starts the Apple client with `new` (farfromthetree-apple's `Client::new`) and tells what a failure means:
 ///
 /// - Apple answers a refused developer token with 401 and a refused user token with 403, and the
 ///   developer token is cached until it expires. So a 401 from the storefront check first has
 ///   `forget_dev_token` drop the cached one, and when there was one to drop, `new` runs once more
 ///   with a fresh one. A 401 or 403 after that is a refused token.
 /// - A failure with no HTTP status while `token_present` says no user token is set up is
-///   [`Fatal::NoToken`]: blackwax-apple fails before any request then.
+///   [`Fatal::NoToken`]: farfromthetree-apple fails before any request then.
 ///
 /// Any other failure comes back as it was (not fatal).
 pub fn start_client<T>(
@@ -174,9 +174,9 @@ pub fn start_client<T>(
     Err(check_token(e, Call::Storefront))
 }
 
-/// Drops blackwax-apple's cached developer token `file` when it was cached before `since` (this
+/// Drops farfromthetree-apple's cached developer token `file` when it was cached before `since` (this
 /// engine's start), so the next `Client::new` fetches a fresh one. False when there is nothing to
-/// drop: no cached token, one fetched just now, or `overridden` (`BLACKWAX_DEV_TOKEN` is set, and the
+/// drop: no cached token, one fetched just now, or `overridden` (`FARFROMTHETREE_DEV_TOKEN` is set, and the
 /// cache is not used).
 pub fn forget_dev_token(file: &Path, since: std::time::SystemTime, overridden: bool) -> bool {
     if overridden {
@@ -217,7 +217,7 @@ mod tests {
 
     #[test]
     fn a_refused_token_is_told_by_the_status_of_the_call_that_carries_it() {
-        // As blackwax-apple words them.
+        // As farfromthetree-apple words them.
         let cases = [
             (anyhow!("license HTTP 401: no license (status -1, errorCode 3)"), Call::License, Some(401)),
             (anyhow!("webPlayback HTTP 403: no assets (failureType \"\", null)"), Call::WebPlayback, Some(403)),
@@ -234,7 +234,7 @@ mod tests {
         for (e, call, want) in cases {
             assert_eq!(http_status(&e, call), want, "{e:#}");
         }
-        // A cause further down the chain: the body did not parse, under blackwax-apple's context.
+        // A cause further down the chain: the body did not parse, under farfromthetree-apple's context.
         let not_json = serde_json::from_str::<serde_json::Value>("<html>").unwrap_err();
         let e = anyhow::Error::new(not_json).context("webPlayback HTTP 401: <html>");
         assert_eq!(http_status(&e, Call::WebPlayback), Some(401));
@@ -258,7 +258,7 @@ mod tests {
             ("webPlayback HTTP 200: no assets (failureType \"3076\", \"sign in again\")", Call::WebPlayback),
             ("GET /v1/me/storefront: HTTP 503: down", Call::Storefront),
             // The words alone never decide.
-            ("no Apple Music user token: set BLACKWAX_USER_TOKEN", Call::Storefront),
+            ("no Apple Music user token: set FARFROMTHETREE_USER_TOKEN", Call::Storefront),
             ("unauthorized: token rejected", Call::License),
         ] {
             assert_eq!(fatal_of(&check_token(anyhow!("{text}"), call)), None, "{text}");
@@ -269,7 +269,7 @@ mod tests {
 
     #[test]
     fn apple_clients_own_wording_is_what_the_status_is_read_from() {
-        // blackwax-apple writes these messages; the engine reads the status back from them. Should
+        // farfromthetree-apple writes these messages; the engine reads the status back from them. Should
         // its wording change, this fails rather than every 401 and 403 turning per-song again.
         let src = include_str!("../../apple/src/client.rs");
         for (template, call) in [
@@ -279,8 +279,8 @@ mod tests {
             ("\"license HTTP {status}: {}\"", Call::License),
             ("\"license HTTP {status}: no license", Call::License),
         ] {
-            assert!(src.contains(template), "blackwax-apple no longer words a failed call as {template}: update fatal::Call");
-            // Filled in as blackwax-apple fills it in.
+            assert!(src.contains(template), "farfromthetree-apple no longer words a failed call as {template}: update fatal::Call");
+            // Filled in as farfromthetree-apple fills it in.
             let filled = template.trim_matches('"').replace("{path}", "/v1/me/storefront").replace("{status}", "403").replace("{}", "body");
             assert_eq!(http_status(&anyhow!("{filled}"), call), Some(403), "{filled}");
         }
@@ -318,7 +318,7 @@ mod tests {
         let (r, calls, _) = start(vec![unauthorized(), unauthorized()], true, true);
         assert_eq!(fatal_of(&r.unwrap_err()), Some(&Fatal::TokenRefused { status: 401 }));
         assert_eq!(calls, 2);
-        // Nothing cached to drop (fetched just now, or BLACKWAX_DEV_TOKEN): no second try.
+        // Nothing cached to drop (fetched just now, or FARFROMTHETREE_DEV_TOKEN): no second try.
         let (r, calls, _) = start(vec![unauthorized()], false, true);
         assert_eq!(fatal_of(&r.unwrap_err()), Some(&Fatal::TokenRefused { status: 401 }));
         assert_eq!(calls, 1);
@@ -333,7 +333,7 @@ mod tests {
 
     #[test]
     fn no_token_set_up_is_fatal_but_a_failure_without_a_status_otherwise_is_not() {
-        let missing = || Err(anyhow!("no Apple Music user token: set BLACKWAX_USER_TOKEN or put it in a file"));
+        let missing = || Err(anyhow!("no Apple Music user token: set FARFROMTHETREE_USER_TOKEN or put it in a file"));
         let (r, _, _) = start(vec![missing()], true, false);
         let e = r.unwrap_err();
         assert_eq!(fatal_of(&e), Some(&Fatal::NoToken));
@@ -347,7 +347,7 @@ mod tests {
     }
 
     fn temp_dir(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("blackwax-fatal-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("farfromthetree-fatal-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -364,7 +364,7 @@ mod tests {
         // Cached an hour before the start: dropped.
         std::fs::write(&file, "stand-in").unwrap();
         std::fs::File::options().write(true).open(&file).unwrap().set_modified(now - hour).unwrap();
-        assert!(!forget_dev_token(&file, now, true), "BLACKWAX_DEV_TOKEN overrides the cache: nothing to forget");
+        assert!(!forget_dev_token(&file, now, true), "FARFROMTHETREE_DEV_TOKEN overrides the cache: nothing to forget");
         assert!(file.exists());
         assert!(forget_dev_token(&file, now, false));
         assert!(!file.exists());

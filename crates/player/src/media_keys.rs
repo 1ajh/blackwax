@@ -257,12 +257,25 @@ mod platform {
     }
 
     /// The window SMTC is tied to. A system class, so nothing to register: the window only
-    /// stands for Blackwax and carries our wake-ups, which the loop handles before dispatching. It
+    /// stands for Farfromthetree and carries our wake-ups, which the loop handles before dispatching. It
     /// is never shown (no WS_VISIBLE, no ShowWindow), and as a tool window that cannot be
     /// activated it would stay out of the taskbar and Alt+Tab even if something showed it.
     fn create_window() -> windows::core::Result<HWND> {
         unsafe {
-            CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("STATIC"), w!("Blackwax"), WS_POPUP, 0, 0, 0, 0, None, None, None, None)
+            CreateWindowExW(
+                WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                w!("STATIC"),
+                w!("Farfromthetree"),
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                None,
+                None,
+                None,
+                None,
+            )
         }
     }
 
@@ -293,7 +306,7 @@ mod platform {
         }
     }
 
-    /// The SMTC buttons Blackwax answers to.
+    /// The SMTC buttons Farfromthetree answers to.
     pub(super) fn media_key(button: SystemMediaTransportControlsButton) -> Option<MediaKey> {
         Some(match button {
             SystemMediaTransportControlsButton::Play => MediaKey::Play,

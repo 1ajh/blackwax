@@ -1,5 +1,5 @@
 [package]
-name = "blackwax-library"
+name = "farfromthetree-library"
 edition.workspace = true
 rust-version.workspace = true
 version.workspace = true
@@ -7,7 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-blackwax-apple = { path = "../apple" }
+farfromthetree-apple = { path = "../apple" }
 anyhow = "1"
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }

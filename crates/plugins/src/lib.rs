@@ -43,7 +43,7 @@ pub trait Plugin: Send + 'static {
     fn update(&mut self, now: &Now);
     /// Called about once a second when nothing else happens.
     fn idle(&mut self) {}
-    /// Called once when the plugin is switched off or Blackwax closes.
+    /// Called once when the plugin is switched off or Farfromthetree closes.
     fn stop(&mut self) {}
 }
 
@@ -52,7 +52,7 @@ pub type Report = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// For the services' requests: only to their own hosts, and saying no more than the program's name.
 fn agent(hosts: &'static [&'static str]) -> ureq::Agent {
-    blackwax_net::agent(hosts, concat!("Blackwax/", env!("CARGO_PKG_VERSION")), Duration::from_secs(20))
+    farfromthetree_net::agent(hosts, concat!("Farfromthetree/", env!("CARGO_PKG_VERSION")), Duration::from_secs(20))
 }
 
 const QUEUE: usize = 32;

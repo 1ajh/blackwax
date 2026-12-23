@@ -539,127 +539,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
-name = "blackwax"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "blackwax-apple",
- "blackwax-library",
- "blackwax-player",
- "blackwax-plugins",
- "blackwax-protocol",
- "blackwax-secrets",
- "serde",
- "serde_json",
- "slint",
- "slint-build",
-]
-
-[[package]]
-name = "blackwax-apple"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "base64 0.22.1",
- "blackwax-net",
- "blackwax-secrets",
- "serde",
- "serde_json",
- "ureq",
-]
-
-[[package]]
-name = "blackwax-engine"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "base64 0.22.1",
- "blackwax-apple",
- "blackwax-media",
- "blackwax-protocol",
- "serde_json",
- "windows",
- "windows-core",
-]
-
-[[package]]
-name = "blackwax-library"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "blackwax-apple",
- "rusqlite",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "blackwax-media"
-version = "0.1.0"
-dependencies = [
- "aes",
- "serde",
- "windows",
- "windows-core",
-]
-
-[[package]]
-name = "blackwax-net"
-version = "0.1.0"
-dependencies = [
- "ureq",
-]
-
-[[package]]
-name = "blackwax-player"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "blackwax-apple",
- "blackwax-protocol",
- "windows",
-]
-
-[[package]]
-name = "blackwax-plugins"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "blackwax-net",
- "md5",
- "serde",
- "serde_json",
- "ureq",
-]
-
-[[package]]
-name = "blackwax-protocol"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "blackwax-secrets"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "windows",
-]
-
-[[package]]
-name = "blackwax-signin"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "blackwax-apple",
- "blackwax-secrets",
- "webview2-com",
- "windows",
-]
-
-[[package]]
 name = "block2"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1354,6 +1233,128 @@ name = "fallible-streaming-iterator"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7360491ce676a36bf9bb3c56c1aa791658183a54d2744120f27285738d90465a"
+
+[[package]]
+name = "farfromthetree"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "farfromthetree-apple",
+ "farfromthetree-library",
+ "farfromthetree-player",
+ "farfromthetree-plugins",
+ "farfromthetree-protocol",
+ "farfromthetree-secrets",
+ "serde",
+ "serde_json",
+ "slint",
+ "slint-build",
+ "winresource",
+]
+
+[[package]]
+name = "farfromthetree-apple"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "farfromthetree-net",
+ "farfromthetree-secrets",
+ "serde",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
+name = "farfromthetree-engine"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "farfromthetree-apple",
+ "farfromthetree-media",
+ "farfromthetree-protocol",
+ "serde_json",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
+name = "farfromthetree-library"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "farfromthetree-apple",
+ "rusqlite",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "farfromthetree-media"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "serde",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
+name = "farfromthetree-net"
+version = "0.1.0"
+dependencies = [
+ "ureq",
+]
+
+[[package]]
+name = "farfromthetree-player"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "farfromthetree-apple",
+ "farfromthetree-protocol",
+ "windows",
+]
+
+[[package]]
+name = "farfromthetree-plugins"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "farfromthetree-net",
+ "md5",
+ "serde",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
+name = "farfromthetree-protocol"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "farfromthetree-secrets"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "windows",
+]
+
+[[package]]
+name = "farfromthetree-signin"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "farfromthetree-apple",
+ "farfromthetree-secrets",
+ "webview2-com",
+ "windows",
+]
 
 [[package]]
 name = "fastrand"
@@ -5864,6 +5865,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "winresource"
+version = "0.1.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a2bc6d36480b829272a5bdabf08e6dca8004761c1da7e35efef800540c66221b"
+dependencies = [
+ "toml",
+ "version_check",
 ]
 
 [[package]]

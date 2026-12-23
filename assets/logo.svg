@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Farfromthetree</title>
+  <defs>
+    <clipPath id="tile"><rect x="8" y="8" width="496" height="496" rx="116"/></clipPath>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3d0a9e"/><stop offset=".4" stop-color="#9a48f2"/><stop offset=".78" stop-color="#ffd3f6"/>
+    </linearGradient>
+    <radialGradient id="sun" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#fff"/><stop offset=".25" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow" cx=".5" cy=".5" r=".5">
+      <stop offset=".45" stop-color="#ffe9fb" stop-opacity=".95"/><stop offset="1" stop-color="#ffd0f7" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#eab0ff"/><stop offset=".4" stop-color="#a03be0"/><stop offset="1" stop-color="#430b85"/>
+    </linearGradient>
+    <linearGradient id="hill2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c274f5"/><stop offset="1" stop-color="#5c17a3"/>
+    </linearGradient>
+    <radialGradient id="crown" cx=".38" cy=".25" r=".8">
+      <stop offset="0" stop-color="#fff0a0"/><stop offset=".5" stop-color="#ffa62b"/><stop offset="1" stop-color="#c9480c"/>
+    </radialGradient>
+    <radialGradient id="skin" cx=".5" cy=".95" r=".95">
+      <stop offset="0" stop-color="#8dffe2"/><stop offset=".28" stop-color="#19bfae"/><stop offset=".6" stop-color="#007474"/><stop offset="1" stop-color="#00383f"/>
+    </radialGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff" stop-opacity=".08"/>
+    </linearGradient>
+    <linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff6a3"/><stop offset=".5" stop-color="#ffb52e"/><stop offset="1" stop-color="#d9560f"/>
+    </linearGradient>
+    <linearGradient id="trail" gradientUnits="userSpaceOnUse" x1="80" y1="250" x2="330" y2="250">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".95"/>
+    </linearGradient>
+    <radialGradient id="bubble" cx=".5" cy=".5" r=".5">
+      <stop offset=".6" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity=".75"/>
+    </radialGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9"/></filter>
+  </defs>
+
+  <g clip-path="url(#tile)">
+    <rect width="512" height="512" fill="url(#sky)"/>
+    <circle cx="104" cy="96" r="190" fill="url(#sun)"/>
+    <circle cx="346" cy="290" r="215" fill="url(#glow)"/>
+    <path d="M250 512V392C330 340 430 338 520 372V512Z" fill="url(#hill2)"/>
+    <path d="M-10 366C80 322 190 338 290 400S450 462 530 452V530H-10Z" fill="url(#hill)"/>
+
+    <!-- The tree, far behind. -->
+    <path d="M80 344L85 290H95L100 344Z" fill="#5a2350"/>
+    <circle cx="70" cy="272" r="25" fill="url(#crown)"/><circle cx="110" cy="272" r="25" fill="url(#crown)"/>
+    <circle cx="90" cy="250" r="31" fill="url(#crown)"/>
+
+    <!-- Where the apple came from. -->
+    <g fill="url(#trail)">
+      <path d="M112 236C180 150 250 150 330 196L322 226C250 184 184 186 112 236Z"/>
+      <path d="M120 262C180 214 240 212 310 246L304 282C240 244 184 238 120 262Z"/>
+      <path d="M130 288C180 270 230 276 296 312L296 336C236 302 184 290 130 288Z"/>
+    </g>
+
+    <circle cx="424" cy="104" r="26" fill="url(#bubble)"/><circle cx="378" cy="66" r="13" fill="url(#bubble)"/>
+    <circle cx="466" cy="160" r="11" fill="url(#bubble)"/><circle cx="196" cy="412" r="16" fill="url(#bubble)"/>
+
+    <ellipse cx="346" cy="446" rx="110" ry="17" fill="#25044f" opacity=".6" filter="url(#soft)"/>
+    <g transform="translate(346 294) rotate(16)">
+      <!-- Stem and leaves, blown back by the speed. -->
+      <path d="M-4 -92C-8 -118 -22 -134 -42 -142L-33 -156C-8 -146 10 -124 12 -92Z" fill="#4d1d4a"/>
+      <path d="M-22 -130C-62 -178 -118 -172 -146 -138C-112 -108 -62 -100 -22 -130Z" fill="url(#leaf)"/>
+      <path d="M-30 -132C-66 -152 -104 -152 -138 -139" fill="none" stroke="#fffbe0" stroke-width="4" opacity=".8"/>
+      <path d="M4 -92C34 -118 92 -116 118 -66C146 -10 118 78 70 116C44 136 24 122 2 122S-42 136 -68 116C-116 78 -144 -10 -116 -66C-90 -116 -28 -118 4 -92Z" fill="url(#skin)"/>
+      <path d="M-104 -52C-84 -98 -34 -104 2 -78C36 -104 88 -98 106 -52C116 -22 64 4 0 4S-116 -22 -104 -52Z" fill="url(#gloss)"/>
+      <!-- Having the time of its life. -->
+      <ellipse cx="-22" cy="6" rx="18" ry="26" fill="#fff"/><ellipse cx="46" cy="6" rx="18" ry="26" fill="#fff"/>
+      <circle cx="-15" cy="10" r="11" fill="#1a1016"/><circle cx="53" cy="10" r="11" fill="#1a1016"/>
+      <circle cx="-11" cy="5" r="4" fill="#fff"/><circle cx="57" cy="5" r="4" fill="#fff"/>
+      <path d="M-30 46C-6 56 32 56 58 44C56 84 38 98 14 98S-28 82 -30 46Z" fill="#3a0538"/>
+      <path d="M-8 88C2 74 30 74 38 86C30 95 22 98 14 98S-1 95 -8 88Z" fill="#ff7ac0"/>
+    </g>
+
+    <path d="M0 0H512V150C380 214 160 196 0 262Z" fill="#fff" opacity=".13"/>
+  </g>
+  <rect x="11" y="11" width="490" height="490" rx="113" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="6"/>
+</svg>

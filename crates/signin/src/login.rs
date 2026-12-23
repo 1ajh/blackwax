@@ -1,4 +1,4 @@
-//! `blackwax setup`'s sign-in window: Apple's own web sign-in for music.apple.com, in a small window
+//! `farfromthetree setup`'s sign-in window: Apple's own web sign-in for music.apple.com, in a small window
 //! hosting Microsoft Edge WebView2 (part of Windows 11).
 //!
 //! The window opens https://music.apple.com/login, the web app's route that shows Apple's sign-in
@@ -11,15 +11,15 @@
 //!
 //! What the window never does: go anywhere but Apple's hosts at the top level (other navigations
 //! and popups are refused), offer developer tools or a context menu, open a remote debugging port,
-//! or use the user's Edge profile. Its browser profile lives in `%LOCALAPPDATA%\blackwax\login-webview`
+//! or use the user's Edge profile. Its browser profile lives in `%LOCALAPPDATA%\farfromthetree\login-webview`
 //! and is deleted once the window has closed: the saved token is the only credential kept.
 //!
-//! Only `blackwax setup` opens the window; the player never uses a webview. The WebView2 loader is
+//! Only `farfromthetree setup` opens the window; the player never uses a webview. The WebView2 loader is
 //! linked in statically and runs only from [`sign_in`].
 
 use crate::token::{clean_token, Secret};
 use anyhow::Result;
-use blackwax_apple::TokenStatus;
+use farfromthetree_apple::TokenStatus;
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -47,7 +47,7 @@ const HEIGHT: i32 = 720;
 /// HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND).
 const NO_RUNTIME_CODE: i32 = 0x8007_0002_u32 as i32;
 const NO_RUNTIME: &str =
-    "Apple's sign-in window needs the Microsoft Edge WebView2 Runtime, which is not installed, so blackwax asks for the token instead.";
+    "Apple's sign-in window needs the Microsoft Edge WebView2 Runtime, which is not installed, so farfromthetree asks for the token instead.";
 
 /// Asks Apple Music about a token (a fake in tests). It runs on a worker thread.
 pub(crate) type Validator = Arc<dyn Fn(&str) -> Result<TokenStatus> + Send + Sync>;
@@ -156,7 +156,7 @@ fn domain_fit(domain: &str, host: &str) -> Option<usize> {
 }
 
 /// The token among `cookies`, as a browser would send it to `host`: the `media-user-token` cookie
-/// that applies to the host, has not expired and passes `blackwax setup`'s token check (empty or
+/// that applies to the host, has not expired and passes `farfromthetree setup`'s token check (empty or
 /// malformed values never do). The most specific one wins.
 pub(crate) fn pick_token(cookies: &[Cookie], host: &str, now: f64) -> Option<Secret> {
     cookies
@@ -186,12 +186,12 @@ pub(crate) fn runtime_problem(answer: std::result::Result<String, i32>) -> Optio
 
 /// One plain sentence for a window that could not open.
 fn window_failed(why: &str) -> String {
-    format!("Apple's sign-in window could not open ({why}), so blackwax asks for the token instead.")
+    format!("Apple's sign-in window could not open ({why}), so farfromthetree asks for the token instead.")
 }
 
 /// One plain sentence for a window that stopped working while it was open.
 fn window_stopped(why: &str) -> String {
-    format!("Apple's sign-in window stopped working ({why}), so blackwax asks for the token instead.")
+    format!("Apple's sign-in window stopped working ({why}), so farfromthetree asks for the token instead.")
 }
 
 /// What the sign-in window uses: where it starts, whose cookie it reads, where it may go and
@@ -208,14 +208,14 @@ pub(crate) struct Config {
 }
 
 impl Config {
-    /// Apple Music's sign-in, with the profile in `%LOCALAPPDATA%\blackwax\login-webview`.
+    /// Apple Music's sign-in, with the profile in `%LOCALAPPDATA%\farfromthetree\login-webview`.
     pub(crate) fn apple() -> Config {
         Config {
             start_url: START_URL.into(),
             cookie_url: COOKIE_URL.into(),
             cookie_host: COOKIE_HOST.into(),
             allow: AllowList::apple(),
-            user_data: blackwax_apple::cache_dir().join("login-webview"),
+            user_data: farfromthetree_apple::cache_dir().join("login-webview"),
         }
     }
 }
@@ -236,7 +236,7 @@ pub(crate) fn sign_in(
     #[cfg(not(windows))]
     {
         let _ = (cfg, check, save, out);
-        Ok(Outcome::Unavailable("Apple's sign-in window is there only on Windows, so blackwax asks for the token instead.".into()))
+        Ok(Outcome::Unavailable("Apple's sign-in window is there only on Windows, so farfromthetree asks for the token instead.".into()))
     }
 }
 
@@ -248,7 +248,7 @@ mod window {
     use super::{ANALYTICS_HOSTS, HEIGHT, TITLE, TOKEN_COOKIE, WIDTH};
     use crate::token::{scrub, Secret};
     use anyhow::{anyhow, Result};
-    use blackwax_apple::TokenStatus;
+    use farfromthetree_apple::TokenStatus;
     use std::cell::{Cell, RefCell};
     use std::collections::VecDeque;
     use std::ffi::c_void;
@@ -293,7 +293,7 @@ mod window {
     };
 
     /// The window class of the sign-in window and its popups.
-    pub(crate) const CLASS: PCWSTR = w!("blackwax-sign-in");
+    pub(crate) const CLASS: PCWSTR = w!("farfromthetree-sign-in");
     /// Posted by the token check's thread when Apple Music has answered: it wakes the loop.
     const WM_CHECKED: u32 = WM_APP + 1;
     const POLL_TIMER: usize = 1;
@@ -390,12 +390,12 @@ mod window {
             return Ok(Outcome::Unavailable(window_failed(&windows::core::Error::from(com).message())));
         }
         // A profile an earlier run could not delete: the sign-in starts from a clean one. Its
-        // folder is made here, parents included: the first `blackwax setup` often comes before
-        // anything else made `%LOCALAPPDATA%\blackwax`. It is deleted again below, however the
+        // folder is made here, parents included: the first `farfromthetree setup` often comes before
+        // anything else made `%LOCALAPPDATA%\farfromthetree`. It is deleted again below, however the
         // sign-in ends.
         let _ = std::fs::remove_dir_all(&cfg.user_data);
         let _ = std::fs::create_dir_all(&cfg.user_data);
-        // Sharp on every display. Only `blackwax setup` gets here, so the player is not affected; the
+        // Sharp on every display. Only `farfromthetree setup` gets here, so the player is not affected; the
         // process-wide call fails harmlessly when the process already has windows (tests), and
         // the thread-wide one covers that.
         // SAFETY: plain calls; the thread's old setting is put back below.
@@ -432,7 +432,7 @@ mod window {
 
     /// Deletes the window's browser profile. Right after the window closes a WebView2 process may
     /// still hold a file in it for a moment, so it is retried briefly; then it is left alone
-    /// (the next `blackwax setup` deletes it before it starts).
+    /// (the next `farfromthetree setup` deletes it before it starts).
     fn remove_profile(dir: &Path) {
         let until = Instant::now() + DELETE_RETRY;
         loop {
@@ -1025,7 +1025,7 @@ mod window {
     }
 
     /// A hidden window, `logical` pixels inside, centered on the monitor of the window in front
-    /// (the terminal `blackwax setup` runs in) or, for a popup, on its owner.
+    /// (the terminal `farfromthetree setup` runs in) or, for a popup, on its owner.
     fn create_window(owner: Option<HWND>, logical: (i32, i32)) -> windows::core::Result<HWND> {
         // SAFETY: plain calls with pointers to locals.
         unsafe {
@@ -1087,8 +1087,8 @@ mod window {
         }
     }
 
-    /// Brings a window to the front. Started from a terminal, blackwax is not the program in front,
-    /// and Windows lets only that program hand the foreground on; with blackwax's input attached to
+    /// Brings a window to the front. Started from a terminal, farfromthetree is not the program in front,
+    /// and Windows lets only that program hand the foreground on; with farfromthetree's input attached to
     /// it for a moment, it is handed on.
     fn bring_to_front(hwnd: HWND) {
         // SAFETY: plain calls; the input queues are detached again right away.
@@ -1169,7 +1169,7 @@ mod window {
     static CTRL_C_WINDOW: AtomicIsize = AtomicIsize::new(0);
 
     /// While it lives, Ctrl+C (or Ctrl+Break) in the terminal closes the sign-in window, which
-    /// cancels the sign-in cleanly (its profile is deleted) instead of ending blackwax on the spot.
+    /// cancels the sign-in cleanly (its profile is deleted) instead of ending farfromthetree on the spot.
     struct CtrlC;
 
     impl CtrlC {
@@ -1534,7 +1534,7 @@ mod tests {
             const BUDGET: Duration = Duration::from_secs(15);
             let token = fake_token(600, 42);
             let site = TestSite::start(&token);
-            let dir = std::env::temp_dir().join(format!("blackwax-login-test-{}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("farfromthetree-login-test-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             let token_file = dir.join("user-token.txt");

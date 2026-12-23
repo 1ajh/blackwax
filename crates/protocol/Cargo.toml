@@ -1,5 +1,5 @@
 [package]
-name = "blackwax-protocol"
+name = "farfromthetree-protocol"
 edition.workspace = true
 rust-version.workspace = true
 version.workspace = true

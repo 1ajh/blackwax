@@ -1,8 +1,8 @@
 //! How long songs take to start: `gap <output id or -> <catalogue id>...`. Plays the first cold,
 //! then each of the others after it was prepared, at a low volume.
 
-use blackwax_player::engine::{EngineLink, ProcessEngine};
-use blackwax_protocol::{Command, Event};
+use farfromthetree_player::engine::{EngineLink, ProcessEngine};
+use farfromthetree_protocol::{Command, Event};
 use std::time::{Duration, Instant};
 
 fn main() -> anyhow::Result<()> {

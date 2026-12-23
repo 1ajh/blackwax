@@ -8,7 +8,7 @@
 //! end: songs the user adds go before the Autoplay songs still to come, and shuffle keeps them last.
 
 use crate::rng::Rng;
-use blackwax_apple::Song;
+use farfromthetree_apple::Song;
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

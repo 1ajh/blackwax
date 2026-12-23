@@ -1,4 +1,4 @@
-//! The shapes the rest of blackwax works with. Field meanings are fixed: other crates build on them.
+//! The shapes the rest of farfromthetree works with. Field meanings are fixed: other crates build on them.
 
 use serde::{Deserialize, Serialize};
 

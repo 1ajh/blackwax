@@ -1,7 +1,7 @@
 //! The library thread: every disk read behind the list happens here, never on the UI thread.
 //! Requests that a newer one has overtaken (a letter typed, a screen scrolled past) are dropped.
 
-use blackwax_library::{fold, Album, Artist, Library, Playlist, Song, SongSort};
+use farfromthetree_library::{fold, Album, Artist, Library, Playlist, Song, SongSort};
 use std::collections::BTreeMap;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
@@ -175,7 +175,7 @@ pub fn spawn(answer: impl Fn(Answer) + Send + 'static) -> Sender<Ask> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::Builder::new()
         .name("library".into())
-        .spawn(move || run(|| blackwax_library::open(&blackwax_library::default_path()), rx, answer))
+        .spawn(move || run(|| farfromthetree_library::open(&farfromthetree_library::default_path()), rx, answer))
         .expect("starting the library thread");
     tx
 }
@@ -328,7 +328,7 @@ fn arcs(songs: Vec<Song>) -> Vec<Arc<Song>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use blackwax_library::LibrarySource;
+    use farfromthetree_library::LibrarySource;
     use std::cell::RefCell;
 
     struct Fake;
@@ -362,7 +362,7 @@ mod tests {
         drop(tx);
         let got = RefCell::new(Vec::new());
         let open = || {
-            let mut library = blackwax_library::open_in_memory()?;
+            let mut library = farfromthetree_library::open_in_memory()?;
             library.sync(&Fake, &mut |_| {})?;
             Ok(library)
         };

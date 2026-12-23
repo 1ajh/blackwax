@@ -51,7 +51,7 @@ impl std::fmt::Debug for Secret {
 /// contains any of the input.
 pub(crate) fn clean_token(input: &str) -> Result<&str, String> {
     // Windows PowerShell 5.1 with UTF-8 output encoding starts piped input with a byte order
-    // mark, which `trim` does not treat as space: `Get-Content token.txt | blackwax setup --token-stdin`.
+    // mark, which `trim` does not treat as space: `Get-Content token.txt | farfromthetree setup --token-stdin`.
     let mut t = input.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
     if let Some(head) = t.get(..COOKIE_PREFIX.len()) {
         if head.eq_ignore_ascii_case(COOKIE_PREFIX) {

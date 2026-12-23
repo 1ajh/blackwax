@@ -237,7 +237,7 @@ mod tests {
     }
 
     fn file(name: &str) -> PathBuf {
-        let p = std::env::temp_dir().join(format!("blackwax-{}-{name}.json", std::process::id()));
+        let p = std::env::temp_dir().join(format!("farfromthetree-{}-{name}.json", std::process::id()));
         let _ = std::fs::remove_file(&p);
         p
     }

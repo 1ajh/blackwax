@@ -3,7 +3,7 @@
 //!
 //! No network here: every function takes a response body, so the tests run on synthetic
 //! fixtures. Odd shapes (a missing field, a null, a number where a list was expected, an item
-//! of a kind blackwax cannot show) give empty or partial results, never a panic; only a body
+//! of a kind farfromthetree cannot show) give empty or partial results, never a panic; only a body
 //! that is not JSON, or an artist or album answer with no artist or album in it, is an error.
 
 use crate::browse::{Credit, Item, Page, Rating, Shelf, Station};
@@ -99,7 +99,7 @@ fn calm_caps(s: &str) -> String {
 // ---- items -------------------------------------------------------------------------------------
 
 /// One resource as a shelf item. Music videos, curators, editorial links and other kinds
-/// blackwax cannot show are skipped, as are albums, playlists and artists with no id at all
+/// farfromthetree cannot show are skipped, as are albums, playlists and artists with no id at all
 /// (nothing could open them). A catalogue song that cannot be played in this storefront is
 /// kept without a catalogue id, the way every other song list keeps it.
 pub(crate) fn item(v: Value) -> Option<Item> {

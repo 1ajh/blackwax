@@ -1,5 +1,5 @@
 //! The link to the playback engine: [`EngineLink`], the real [`ProcessEngine`] that drives the
-//! `blackwax-engine serve` child process, and [`RecordingEngine`] for tests.
+//! `farfromthetree-engine serve` child process, and [`RecordingEngine`] for tests.
 //!
 //! The engine exits by itself when idle, so [`ProcessEngine`] starts it only when something has to
 //! play: a `Play` on a stopped engine starts a fresh one; other commands to a stopped engine are
@@ -20,7 +20,7 @@
 //! idle engine costs no wake-ups.
 
 use anyhow::{Context, Result};
-use blackwax_protocol::{Command, Event};
+use farfromthetree_protocol::{Command, Event};
 use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::fs::OpenOptions;
@@ -116,7 +116,7 @@ pub const DROP_MARGIN: Duration = Duration::from_millis(250);
 pub const ANSWER_LIMIT: Duration = Duration::from_secs(20);
 /// A fresh engine's first word (Ready) comes after its start-up, which waits for the network: the
 /// storefront check and, when the cached developer token is stale, a fresh one from the web
-/// player's page and script (each request bounded at 30 s by blackwax-apple, and the check made twice
+/// player's page and script (each request bounded at 30 s by farfromthetree-apple, and the check made twice
 /// then). Until it has said anything, this is its limit instead of [`ANSWER_LIMIT`].
 pub const START_LIMIT: Duration = Duration::from_secs(180);
 /// A Play's song starts (Playing), fails (Error), or waits for speakers (NoOutputDevice) within
@@ -375,7 +375,7 @@ impl Watch {
 
 /// One protocol line, newline included.
 fn line(cmd: &Command) -> String {
-    let mut line = blackwax_protocol::encode(cmd);
+    let mut line = farfromthetree_protocol::encode(cmd);
     line.push('\n');
     line
 }
@@ -523,7 +523,7 @@ impl Process {
     }
 }
 
-/// `blackwax-engine serve` as a child process: one JSON line per command on its stdin, its stdout lines
+/// `farfromthetree-engine serve` as a child process: one JSON line per command on its stdin, its stdout lines
 /// decoded as events, its stderr appended to a log file. Each process gets a thread that starts
 /// it, writes its commands, and reaps it (killing it if it will not exit), plus a reader thread.
 pub struct ProcessEngine {
@@ -542,16 +542,16 @@ pub struct ProcessEngine {
 }
 
 impl ProcessEngine {
-    /// `blackwax-engine` next to the running executable, or `BLACKWAX_ENGINE` when set; stderr goes to
-    /// `%LOCALAPPDATA%\blackwax\engine.log`.
+    /// `farfromthetree-engine` next to the running executable, or `FARFROMTHETREE_ENGINE` when set; stderr goes to
+    /// `%LOCALAPPDATA%\farfromthetree\engine.log`.
     pub fn new() -> Result<Self> {
-        let program = match std::env::var_os("BLACKWAX_ENGINE") {
+        let program = match std::env::var_os("FARFROMTHETREE_ENGINE") {
             Some(p) if !p.is_empty() => PathBuf::from(p),
             _ => std::env::current_exe()
-                .context("locating the blackwax executable")?
-                .with_file_name(format!("blackwax-engine{}", std::env::consts::EXE_SUFFIX)),
+                .context("locating the farfromthetree executable")?
+                .with_file_name(format!("farfromthetree-engine{}", std::env::consts::EXE_SUFFIX)),
         };
-        Ok(Self::with_command(program, vec!["serve".into()], Some(blackwax_apple::cache_dir().join("engine.log"))))
+        Ok(Self::with_command(program, vec!["serve".into()], Some(farfromthetree_apple::cache_dir().join("engine.log"))))
     }
 
     /// Any program speaking the engine protocol, with these arguments; `log` receives its stderr
@@ -745,7 +745,7 @@ pub(crate) fn read_events<R: Read>(
             Ok(_) => {}
         }
         let Ok(text) = std::str::from_utf8(&line) else { continue };
-        let Ok(ev) = blackwax_protocol::decode::<Event>(text) else { continue };
+        let Ok(ev) = farfromthetree_protocol::decode::<Event>(text) else { continue };
         watch.heard(&ev, Instant::now());
         if matches!(ev, Event::Exiting { .. }) {
             announced = true;
@@ -792,7 +792,7 @@ pub(crate) fn tie_to_this_process(child: &std::process::Child) {
         unsafe {
             let job = CreateJobObjectW(None, windows::core::PCWSTR::null())
                 .inspect_err(|e| {
-                    if std::env::var_os("BLACKWAX_JOB_DEBUG").is_some() {
+                    if std::env::var_os("FARFROMTHETREE_JOB_DEBUG").is_some() {
                         eprintln!("creating the job: {e:?}");
                     }
                 })
@@ -813,7 +813,7 @@ pub(crate) fn tie_to_this_process(child: &std::process::Child) {
         // SAFETY: both handles are valid; a failure only means the engine is not tied (it still
         // stops when its command pipe closes).
         let tied = unsafe { AssignProcessToJobObject(HANDLE(*job as *mut std::ffi::c_void), HANDLE(child.as_raw_handle())) };
-        if std::env::var_os("BLACKWAX_JOB_DEBUG").is_some() {
+        if std::env::var_os("FARFROMTHETREE_JOB_DEBUG").is_some() {
             eprintln!("tie engine {} to the job: {tied:?}", child.id());
         }
     }
@@ -893,7 +893,7 @@ mod tests {
         let n = 4 * 60 * 60 * 4;
         let mut input = String::with_capacity(n * 80);
         for i in 0..n {
-            input.push_str(&blackwax_protocol::encode(&Event::Position {
+            input.push_str(&farfromthetree_protocol::encode(&Event::Position {
                 catalog_id: "1097863108".into(),
                 position: i as f64 / 4.0,
                 duration: 300.0,
@@ -923,7 +923,7 @@ mod tests {
 
     #[test]
     fn a_stopped_engine_only_starts_for_play_and_reports_a_failed_start_as_events() {
-        let missing = std::env::temp_dir().join("blackwax-test-no-such-engine.exe");
+        let missing = std::env::temp_dir().join("farfromthetree-test-no-such-engine.exe");
         let mut e = ProcessEngine::with_command(&missing, vec!["serve".into()], None);
         let wakes = channel_waker(&mut e);
         // None of these may try to start the (missing) engine.
@@ -957,7 +957,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn process_engine_reads_a_child_and_respawns_it_after_exit() {
-        let dir = std::env::temp_dir().join(format!("blackwax-engine-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("farfromthetree-engine-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let script = dir.join("events.jsonl");
         std::fs::write(&script, "{\"event\":\"ready\",\"startup_ms\":5}\n{\"event\":\"ended\",\"catalog_id\":\"7\"}\n").unwrap();
@@ -1270,14 +1270,14 @@ mod tests {
         let say = |ev: Event| {
             let mut out = std::io::stdout().lock();
             // A line of its own, whatever the test harness printed before it.
-            let _ = writeln!(out, "\n{}", blackwax_protocol::encode(&ev));
+            let _ = writeln!(out, "\n{}", farfromthetree_protocol::encode(&ev));
             let _ = out.flush();
         };
         let (tx, commands) = mpsc::channel::<Command>();
         std::thread::spawn(move || {
             for l in std::io::stdin().lock().lines() {
                 let Ok(l) = l else { break };
-                if let Ok(c) = blackwax_protocol::decode::<Command>(&l) {
+                if let Ok(c) = farfromthetree_protocol::decode::<Command>(&l) {
                     if tx.send(c).is_err() {
                         break;
                     }

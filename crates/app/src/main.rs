@@ -1,4 +1,4 @@
-//! Blackwax: the window. It draws and forwards; the library is read on [`worker`]'s thread, songs
+//! Farfromthetree: the window. It draws and forwards; the library is read on [`worker`]'s thread, songs
 //! play in the engine process, and a sync and the sign-in window run on threads of their own.
 #![cfg_attr(all(not(test), not(debug_assertions)), windows_subsystem = "windows")]
 
@@ -14,14 +14,14 @@ mod worker;
 slint::include_modules!();
 
 use anyhow::{Context, Result};
-use blackwax_apple::LyricLine;
-use blackwax_library::SongSort;
-use blackwax_player::engine::{EngineLink, ProcessEngine};
-use blackwax_player::media_keys::{self, MediaKey, MediaKeys, Shown, Status};
-use blackwax_player::outputs::{self, Output};
-use blackwax_player::queue::Repeat;
-use blackwax_plugins::{Now, Track};
-use blackwax_protocol::NO_CONNECTION;
+use farfromthetree_apple::LyricLine;
+use farfromthetree_library::SongSort;
+use farfromthetree_player::engine::{EngineLink, ProcessEngine};
+use farfromthetree_player::media_keys::{self, MediaKey, MediaKeys, Shown, Status};
+use farfromthetree_player::outputs::{self, Output};
+use farfromthetree_player::queue::Repeat;
+use farfromthetree_plugins::{Now, Track};
+use farfromthetree_protocol::NO_CONNECTION;
 use player::{Player, State};
 use settings::Settings;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
@@ -83,8 +83,8 @@ fn main() -> Result<()> {
     // Slint's own menus follow the black theme; Windows' are white. This is its only switch.
     // SAFETY: nothing else runs yet, so no other thread can be reading the environment.
     unsafe { std::env::set_var("SLINT_NO_MUDA", "1") };
-    // BLACKWAX_TIMING prints when the list is ready, for the speed measurements.
-    let started = std::env::var_os("BLACKWAX_TIMING").map(|_| std::time::Instant::now());
+    // FARFROMTHETREE_TIMING prints when the list is ready, for the speed measurements.
+    let started = std::env::var_os("FARFROMTHETREE_TIMING").map(|_| std::time::Instant::now());
     let saved = settings::load(&settings::path());
     let ui = Main::new()?;
     let asks = worker::spawn(|answer| on_ui(move |app| app.answer(answer)));
@@ -125,7 +125,7 @@ fn main() -> Result<()> {
     connect(&ui, &app);
     ui.set_view_id("songs".into());
     ui.set_accents(ModelRc::new(VecModel::from(ACCENTS.iter().filter_map(|a| colour(a)).collect::<Vec<_>>())));
-    let signed_out = !blackwax_apple::user_token_file().exists();
+    let signed_out = !farfromthetree_apple::user_token_file().exists();
     app.ui.set_signed_out(signed_out);
     let (own_key, own_app) = plugins::Plugins::needs_own();
     ui.set_lastfm_own_key(own_key);
@@ -134,7 +134,7 @@ fn main() -> Result<()> {
     plugins::Plugins::resume(app.settings.borrow().discord);
     app.show();
     // Again when signed out: the program may have been closed before it was done emptying.
-    let from_env = std::env::var_os("BLACKWAX_USER_TOKEN").is_some();
+    let from_env = std::env::var_os("FARFROMTHETREE_USER_TOKEN").is_some();
     let _ = app.asks.send(if signed_out && !from_env { Ask::Forget } else { Ask::Reload });
     app.refresh();
     ui.run()?;
@@ -228,7 +228,7 @@ fn connect(ui: &Main, app: &Rc<App>) {
     on!(on_sign_out, |app| {
         app.act(Player::clear);
         app.catalog.forget();
-        match blackwax_apple::forget_user_token() {
+        match farfromthetree_apple::forget_user_token() {
             Ok(()) => app.signed_out(),
             Err(e) => app.ui.set_status(format!("Signing out failed: {e:#}").into()),
         }
@@ -305,7 +305,7 @@ impl App {
             self.refused();
             self.catalog.forget();
         }
-        self.ui.set_status(if blackwax_apple::offline(e) { NO_CONNECTION.into() } else { format!("{what}: {why}").into() });
+        self.ui.set_status(if farfromthetree_apple::offline(e) { NO_CONNECTION.into() } else { format!("{what}: {why}").into() });
     }
 
     fn answer(&self, answer: Answer) {
@@ -455,7 +455,7 @@ impl App {
                 lines
             }
             Err(e) => {
-                self.ui.set_lyrics_note(if blackwax_apple::offline(&e) {
+                self.ui.set_lyrics_note(if farfromthetree_apple::offline(&e) {
                     NO_CONNECTION.into()
                 } else {
                     format!("No lyrics: {e:#}").into()
@@ -584,7 +584,7 @@ impl App {
         self.set_busy(true, "Waiting for the sign-in...");
         std::thread::spawn(|| {
             let done = std::env::current_exe()
-                .map(|exe| exe.with_file_name("blackwax-signin.exe"))
+                .map(|exe| exe.with_file_name("farfromthetree-signin.exe"))
                 .and_then(|exe| std::process::Command::new(exe).status());
             on_ui(move |app| match done.map(|s| s.code()) {
                 Ok(Some(0)) => {
@@ -613,8 +613,8 @@ impl App {
 }
 
 fn sync_library(stop: &AtomicBool) -> Result<Option<usize>> {
-    let client = blackwax_apple::Client::new()?;
-    let mut library = blackwax_library::open(&blackwax_library::default_path()).context("opening the library")?;
+    let client = farfromthetree_apple::Client::new()?;
+    let mut library = farfromthetree_library::open(&farfromthetree_library::default_path()).context("opening the library")?;
     let mut last = std::time::Instant::now();
     sync::run(&mut library, &client, stop, &mut |p| {
         if last.elapsed().as_millis() > 200 {

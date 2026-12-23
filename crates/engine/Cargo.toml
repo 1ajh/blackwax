@@ -1,5 +1,5 @@
 [package]
-name = "blackwax-engine"
+name = "farfromthetree-engine"
 edition.workspace = true
 rust-version.workspace = true
 version.workspace = true
@@ -7,9 +7,9 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-blackwax-apple = { path = "../apple" }
-blackwax-media = { path = "../media" }
-blackwax-protocol = { path = "../protocol" }
+farfromthetree-apple = { path = "../apple" }
+farfromthetree-media = { path = "../media" }
+farfromthetree-protocol = { path = "../protocol" }
 anyhow = "1"
 base64 = "0.22"
 serde_json = "1"

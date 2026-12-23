@@ -158,7 +158,8 @@ component Header inherits Rectangle {
 }
 
 export component Main inherits Window {
-    title: root.now-title == "" ? "Blackwax" : root.now-title + " - " + root.now-artist;
+    icon: @image-url("icon.png");
+    title: root.now-title == "" ? "Farfromthetree" : root.now-title + " - " + root.now-artist;
     background: #000000;
     preferred-width: 1100px;
     preferred-height: 720px;
@@ -425,6 +426,7 @@ export component Main inherits Window {
                         if root.no-account: VerticalLayout {
                             alignment: center;
                             spacing: 14px;
+                            Image { source: @image-url("logo.png"); height: 128px; image-fit: contain; }
                             Label { text: "Sign in with your Apple Music subscription"; horizontal-alignment: center; font-size: 16px; }
                             Label { text: "Apple's own sign-in page opens once in a separate window."; horizontal-alignment: center; color: Theme.dim; }
                             HorizontalLayout { alignment: center; TextButton { text: "Sign in"; clicked => { root.sign-in(); } } }

@@ -1,7 +1,7 @@
-//! The real sync source: the user's Apple Music library through blackwax_apple's client.
+//! The real sync source: the user's Apple Music library through farfromthetree_apple's client.
 
 use crate::LibrarySource;
-use blackwax_apple::{Album, Client, Playlist, Song};
+use farfromthetree_apple::{Album, Client, Playlist, Song};
 
 impl LibrarySource for Client {
     fn songs(&self, progress: &mut dyn FnMut(usize, Option<usize>)) -> anyhow::Result<Vec<Song>> {

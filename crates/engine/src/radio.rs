@@ -1,5 +1,5 @@
 //! Apple Music radio through the same protected pipeline as songs: live stations (Apple Music 1
-//! and friends) and radio show episodes (see blackwax_apple::radio and docs/radio.md).
+//! and friends) and radio show episodes (see farfromthetree_apple::radio and docs/radio.md).
 //!
 //! Both are HLS: a master playlist of AAC variants, each a media playlist of fragmented MP4
 //! segment files under `cbcs` (AES-CBC). The PlayReady key comes with the playlist itself (an

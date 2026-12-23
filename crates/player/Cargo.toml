@@ -1,5 +1,5 @@
 [package]
-name = "blackwax-player"
+name = "farfromthetree-player"
 edition.workspace = true
 rust-version.workspace = true
 version.workspace = true
@@ -7,8 +7,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-blackwax-apple = { path = "../apple" }
-blackwax-protocol = { path = "../protocol" }
+farfromthetree-apple = { path = "../apple" }
+farfromthetree-protocol = { path = "../protocol" }
 anyhow = "1"
 
 [dependencies.windows]

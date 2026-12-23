@@ -1,5 +1,5 @@
 [package]
-name = "blackwax-apple"
+name = "farfromthetree-apple"
 edition.workspace = true
 rust-version.workspace = true
 version.workspace = true
@@ -7,8 +7,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-blackwax-net = { path = "../net" }
-blackwax-secrets = { path = "../secrets" }
+farfromthetree-net = { path = "../net" }
+farfromthetree-secrets = { path = "../secrets" }
 anyhow = "1"
 base64 = "0.22"
 serde = { version = "1", features = ["derive"] }

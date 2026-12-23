@@ -41,7 +41,7 @@ mod tests {
         assert!(!offline(&anyhow!("webPlayback HTTP 503: down")));
         assert!(!offline(&anyhow!("io: connection refused")), "only the error itself counts, not words like it");
         assert!(!offline(&failed(ureq::Error::Io(ErrorKind::InvalidData.into()))));
-        assert!(!offline(&failed(ureq::Error::Other("Blackwax does not connect to x".into()))));
+        assert!(!offline(&failed(ureq::Error::Other("Farfromthetree does not connect to x".into()))));
         assert!(!offline(&std::io::Error::from(ErrorKind::NotFound).into()), "a file, not a request");
     }
 }

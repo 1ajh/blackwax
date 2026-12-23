@@ -13,7 +13,7 @@ pub struct ListenBrainz {
 
 impl ListenBrainz {
     pub fn new(token: &str) -> Self {
-        ListenBrainz { agent: crate::agent(blackwax_net::LISTENBRAINZ), token: token.trim().to_string() }
+        ListenBrainz { agent: crate::agent(farfromthetree_net::LISTENBRAINZ), token: token.trim().to_string() }
     }
 
     /// The name of the account the token belongs to.
@@ -56,8 +56,8 @@ fn payload(kind: &str, batch: &[Scrobble]) -> Value {
                 "artist_name": s.artist,
                 "additional_info": {
                     "duration_ms": u64::from(s.duration) * 1000,
-                    "media_player": "Blackwax",
-                    "submission_client": "Blackwax",
+                    "media_player": "Farfromthetree",
+                    "submission_client": "Farfromthetree",
                     "submission_client_version": env!("CARGO_PKG_VERSION"),
                     "music_service": "music.apple.com",
                 },
@@ -120,7 +120,7 @@ mod tests {
 
 #[cfg(test)]
 mod live {
-    /// Asks the real service: `cargo test -p blackwax-plugins -- --ignored`.
+    /// Asks the real service: `cargo test -p farfromthetree-plugins -- --ignored`.
     #[test]
     #[ignore = "needs the network"]
     fn a_made_up_token_is_turned_down() {

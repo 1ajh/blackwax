@@ -1,5 +1,5 @@
 [package]
-name = "blackwax-signin"
+name = "farfromthetree-signin"
 edition.workspace = true
 rust-version.workspace = true
 version.workspace = true
@@ -7,8 +7,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-blackwax-apple = { path = "../apple" }
-blackwax-secrets = { path = "../secrets" }
+farfromthetree-apple = { path = "../apple" }
+farfromthetree-secrets = { path = "../secrets" }
 anyhow = "1"
 webview2-com = "0.39"
 

@@ -1,4 +1,4 @@
-//! The only way Blackwax makes HTTP requests: an agent that can reach nothing but the hosts it
+//! The only way Farfromthetree makes HTTP requests: an agent that can reach nothing but the hosts it
 //! was made for. The check runs where names are resolved, so it also covers every redirect.
 
 use std::time::Duration;
@@ -30,7 +30,7 @@ impl Resolver for Allow {
     fn resolve(&self, uri: &Uri, config: &Config, timeout: NextTimeout) -> Result<ResolvedSocketAddrs, ureq::Error> {
         let host = uri.host().unwrap_or_default();
         if !host_allowed(host, self.hosts) {
-            return Err(ureq::Error::Other(format!("Blackwax does not connect to {host}").into()));
+            return Err(ureq::Error::Other(format!("Farfromthetree does not connect to {host}").into()));
         }
         self.inner.resolve(uri, config, timeout)
     }

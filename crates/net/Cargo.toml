@@ -1,5 +1,5 @@
 [package]
-name = "blackwax-net"
+name = "farfromthetree-net"
 edition.workspace = true
 rust-version.workspace = true
 version.workspace = true

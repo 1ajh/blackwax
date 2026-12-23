@@ -101,20 +101,21 @@ pub(crate) fn parse_retry_after(v: &str) -> Option<u64> {
     v.trim().parse().ok()
 }
 
-/// `%APPDATA%\blackwax` (settings, the user token) and `%LOCALAPPDATA%\blackwax` (caches).
+/// `%APPDATA%\farfromthetree` (settings, the user token) and `%LOCALAPPDATA%\farfromthetree` (caches).
 pub fn config_dir() -> PathBuf {
-    PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("blackwax")
+    PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("farfromthetree")
 }
 pub fn cache_dir() -> PathBuf {
-    PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("blackwax")
+    PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("farfromthetree")
 }
 
 impl Client {
     /// Loads the user token, the developer token (cached until it expires) and the storefront.
     pub fn new() -> Result<Client> {
-        let user = load_user_token()
-            .ok_or_else(|| anyhow!("no Apple Music sign-in in {}: sign in, or set BLACKWAX_USER_TOKEN", user_token_file().display()))?;
-        let http = blackwax_net::agent(blackwax_net::APPLE, UA, Duration::from_secs(30));
+        let user = load_user_token().ok_or_else(|| {
+            anyhow!("no Apple Music sign-in in {}: sign in, or set FARFROMTHETREE_USER_TOKEN", user_token_file().display())
+        })?;
+        let http = farfromthetree_net::agent(farfromthetree_net::APPLE, UA, Duration::from_secs(30));
         let dev = dev_token(&http)?;
         let mut c = Client {
             http,
@@ -376,14 +377,14 @@ fn short(url: &str) -> &str {
     url.split('?').next().unwrap_or(url)
 }
 
-/// Whether a user token is set up (`BLACKWAX_USER_TOKEN` or the saved file); says nothing about
+/// Whether a user token is set up (`FARFROMTHETREE_USER_TOKEN` or the saved file); says nothing about
 /// whether Apple still accepts it.
 pub fn has_user_token() -> bool {
     load_user_token().is_some()
 }
 
 fn load_user_token() -> Option<String> {
-    user_token_from(std::env::var("BLACKWAX_USER_TOKEN").ok(), &user_token_file())
+    user_token_from(std::env::var("FARFROMTHETREE_USER_TOKEN").ok(), &user_token_file())
 }
 
 /// A saved sign-in that cannot be decrypted counts as none: only signing in again helps.
@@ -391,32 +392,32 @@ fn user_token_from(env: Option<String>, file: &Path) -> Option<String> {
     if let Some(t) = env.filter(|t| !t.trim().is_empty()) {
         return Some(t.trim().to_string());
     }
-    let t = blackwax_secrets::load(file).unwrap_or_else(|e| {
+    let t = farfromthetree_secrets::load(file).unwrap_or_else(|e| {
         eprintln!("{e:#}");
         None
     })?;
     Some(t.trim().to_string()).filter(|t| !t.is_empty())
 }
 
-/// The saved sign-in, encrypted for this Windows account (see blackwax-secrets).
+/// The saved sign-in, encrypted for this Windows account (see farfromthetree-secrets).
 pub fn user_token_file() -> PathBuf {
     config_dir().join("user-token.dat")
 }
 
 /// Saves the sign-in, replacing any other.
 pub fn save_user_token(token: &str) -> Result<()> {
-    blackwax_secrets::save(&user_token_file(), token.trim())
+    farfromthetree_secrets::save(&user_token_file(), token.trim())
 }
 
 /// Signs out on this PC.
 pub fn forget_user_token() -> Result<()> {
-    blackwax_secrets::delete(&user_token_file())
+    farfromthetree_secrets::delete(&user_token_file())
 }
 
-/// The web player's public developer token, cached in `%LOCALAPPDATA%\blackwax` until a day
-/// before it expires. `BLACKWAX_DEV_TOKEN` overrides it.
+/// The web player's public developer token, cached in `%LOCALAPPDATA%\farfromthetree` until a day
+/// before it expires. `FARFROMTHETREE_DEV_TOKEN` overrides it.
 fn dev_token(http: &ureq::Agent) -> Result<String> {
-    if let Some(t) = std::env::var("BLACKWAX_DEV_TOKEN").ok().filter(|t| !t.trim().is_empty()) {
+    if let Some(t) = std::env::var("FARFROMTHETREE_DEV_TOKEN").ok().filter(|t| !t.trim().is_empty()) {
         return Ok(t.trim().to_string());
     }
     let cache = cache_dir().join("dev-token.txt");
@@ -466,7 +467,7 @@ fn scrape_dev_token(http: &ureq::Agent) -> Result<String> {
             }
         }
     }
-    bail!("no developer token found in the web player bundle; set BLACKWAX_DEV_TOKEN")
+    bail!("no developer token found in the web player bundle; set FARFROMTHETREE_DEV_TOKEN")
 }
 
 /// What Apple Music said about a user token (see [`Client::check_user_token`]).
@@ -479,7 +480,7 @@ pub enum TokenStatus {
 }
 
 impl Client {
-    /// A client for an explicit user token, so `blackwax setup` can check a token before saving it.
+    /// A client for an explicit user token, so `farfromthetree setup` can check a token before saving it.
     /// The developer token comes from the same cache (or the web player) as in [`Client::new`];
     /// nothing is sent with the user token until [`Client::check_user_token`].
     pub fn with_user_token(user_token: &str) -> Result<Client> {
@@ -487,7 +488,7 @@ impl Client {
         if user.is_empty() {
             bail!("the Apple Music user token is empty");
         }
-        let http = blackwax_net::agent(blackwax_net::APPLE, UA, Duration::from_secs(30));
+        let http = farfromthetree_net::agent(farfromthetree_net::APPLE, UA, Duration::from_secs(30));
         let dev = dev_token(&http)?;
         Ok(Client {
             http,
@@ -508,7 +509,7 @@ impl Client {
         api: impl Fn(&str, &str, &[(&str, &str)], Option<&Value>) -> Result<(u16, String)> + Send + Sync + 'static,
     ) -> Client {
         Client {
-            http: blackwax_net::agent(&[], UA, Duration::from_secs(1)),
+            http: farfromthetree_net::agent(&[], UA, Duration::from_secs(1)),
             dev: String::new(),
             user: String::new(),
             storefront: storefront.to_string(),
@@ -582,14 +583,14 @@ mod user_token_tests {
 
     #[test]
     fn only_a_sign_in_that_can_be_read_counts() {
-        let dir = std::env::temp_dir().join(format!("blackwax-user-token-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("farfromthetree-user-token-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("user-token.dat");
         assert_eq!(user_token_from(None, &file), None);
         assert_eq!(user_token_from(Some(" stand-in ".into()), &file).as_deref(), Some("stand-in"));
         std::fs::write(&file, "not encrypted by Windows").unwrap();
         assert_eq!(user_token_from(None, &file), None);
-        blackwax_secrets::save(&file, "saved").unwrap();
+        farfromthetree_secrets::save(&file, "saved").unwrap();
         assert_eq!(user_token_from(Some("  ".into()), &file).as_deref(), Some("saved"));
         let _ = std::fs::remove_dir_all(&dir);
     }

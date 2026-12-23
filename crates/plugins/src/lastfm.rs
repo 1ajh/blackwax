@@ -1,4 +1,4 @@
-//! Last.fm. The user approves Blackwax in their own browser; Blackwax never sees a password.
+//! Last.fm. The user approves Farfromthetree in their own browser; Farfromthetree never sees a password.
 
 use crate::scrobble::{Scrobble, Sent, Service};
 use anyhow::{anyhow, bail, Context, Result};
@@ -22,7 +22,7 @@ pub struct Key {
 impl Key {
     pub fn built_in() -> Option<Key> {
         let get = |v: Option<&str>| v.filter(|v| !v.is_empty()).map(str::to_string);
-        Some(Key { key: get(option_env!("BLACKWAX_LASTFM_KEY"))?, secret: get(option_env!("BLACKWAX_LASTFM_SECRET"))? })
+        Some(Key { key: get(option_env!("FARFROMTHETREE_LASTFM_KEY"))?, secret: get(option_env!("FARFROMTHETREE_LASTFM_SECRET"))? })
     }
 }
 
@@ -55,10 +55,10 @@ fn pair(k: &str, v: impl ToString) -> (String, String) {
     (k.to_string(), v.to_string())
 }
 
-/// Asks the user, through `open`, to approve Blackwax in their browser, and waits until they have.
+/// Asks the user, through `open`, to approve Farfromthetree in their browser, and waits until they have.
 /// `give_up` is asked every few seconds.
 pub fn connect(key: Key, open: impl FnOnce(&str), give_up: impl Fn() -> bool) -> Result<Session> {
-    let agent = crate::agent(blackwax_net::LASTFM);
+    let agent = crate::agent(farfromthetree_net::LASTFM);
     let got = call(&agent, vec![pair("method", "auth.getToken")], &key)?;
     let token = got["token"].as_str().ok_or_else(|| said(&got))?.to_string();
     if !key.key.chars().chain(token.chars()).all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
@@ -76,7 +76,7 @@ pub fn connect(key: Key, open: impl FnOnce(&str), give_up: impl Fn() -> bool) ->
             return Err(said(&got));
         }
     }
-    bail!("Blackwax was not approved in the browser")
+    bail!("Farfromthetree was not approved in the browser")
 }
 
 fn said(answer: &Value) -> anyhow::Error {
@@ -90,7 +90,7 @@ pub struct LastFm {
 
 impl LastFm {
     pub fn new(session: Session) -> Self {
-        LastFm { agent: crate::agent(blackwax_net::LASTFM), session }
+        LastFm { agent: crate::agent(farfromthetree_net::LASTFM), session }
     }
 
     fn post(&self, mut params: Vec<(String, String)>) -> Sent {

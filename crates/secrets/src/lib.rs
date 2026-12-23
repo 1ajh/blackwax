@@ -67,7 +67,7 @@ mod tests {
 
     #[test]
     fn a_secret_round_trips_and_is_not_readable_on_disk() {
-        let dir = std::env::temp_dir().join(format!("blackwax-secrets-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("farfromthetree-secrets-{}", std::process::id()));
         let file = dir.join("token.dat");
         assert_eq!(load(&file).unwrap(), None);
         save(&file, "stand-in-token").unwrap();

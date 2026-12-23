@@ -1,4 +1,4 @@
-# How Blackwax is built
+# How Farfromthetree is built
 
 Goals, in order: play Apple Music reliably, start and react at once, send nothing that is not needed.
 
@@ -6,9 +6,9 @@ Goals, in order: play Apple Music reliably, start and react at once, send nothin
 
 | Program | Job | Lives |
 |---|---|---|
-| `blackwax.exe` | Window, library, queue, plugins | While it is open |
-| `blackwax-engine.exe` | Playback through Media Foundation and PlayReady | While songs play, and a minute after |
-| `blackwax-signin.exe` | Apple's sign-in page in WebView2 | Until signed in |
+| `farfromthetree.exe` | Window, library, queue, plugins | While it is open |
+| `farfromthetree-engine.exe` | Playback through Media Foundation and PlayReady | While songs play, and a minute after |
+| `farfromthetree-signin.exe` | Apple's sign-in page in WebView2 | Until signed in |
 
 The engine is separate because Windows' DRM watchdog keeps working until the process that started it
 ends. The two talk in lines of JSON over standard input and output (`crates/protocol`).

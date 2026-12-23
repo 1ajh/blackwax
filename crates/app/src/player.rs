@@ -1,11 +1,11 @@
 //! What the play buttons do: the queue, the engine and what the bar shows. No interface code, so
 //! all of it is tested against a recording engine.
 
-use blackwax_library::Song;
-use blackwax_player::engine::EngineLink;
-use blackwax_player::queue::{Queue, Repeat};
-use blackwax_player::rng::Rng;
-use blackwax_protocol::{needs_sign_in, Command, Event, NO_CONNECTION};
+use farfromthetree_library::Song;
+use farfromthetree_player::engine::EngineLink;
+use farfromthetree_player::queue::{Queue, Repeat};
+use farfromthetree_player::rng::Rng;
+use farfromthetree_protocol::{needs_sign_in, Command, Event, NO_CONNECTION};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -384,7 +384,7 @@ impl<E: EngineLink> Player<E> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use blackwax_player::engine::RecordingEngine;
+    use farfromthetree_player::engine::RecordingEngine;
 
     fn song(id: &str) -> Arc<Song> {
         Arc::new(Song { catalog_id: (id != "-").then(|| id.into()), name: id.into(), duration_ms: 200_000, ..Song::default() })
@@ -504,7 +504,7 @@ mod tests {
     fn a_refused_sign_in_asks_for_one_and_keeps_the_place() {
         let mut p = playing(&["a"], 0);
         say(&mut p, at("a", 12.0));
-        say(&mut p, Event::Error { catalog_id: None, message: blackwax_protocol::SIGN_IN_REFUSED.into(), fatal: true });
+        say(&mut p, Event::Error { catalog_id: None, message: farfromthetree_protocol::SIGN_IN_REFUSED.into(), fatal: true });
         say(&mut p, Event::Exiting { reason: "error".into() });
         assert!(p.take_sign_in());
         assert!(!p.take_sign_in());
@@ -525,7 +525,7 @@ mod tests {
     }
 
     fn lost(id: Option<&str>) -> Event {
-        Event::Error { catalog_id: id.map(Into::into), message: blackwax_protocol::NO_CONNECTION.into(), fatal: id.is_none() }
+        Event::Error { catalog_id: id.map(Into::into), message: farfromthetree_protocol::NO_CONNECTION.into(), fatal: id.is_none() }
     }
 
     #[test]
@@ -535,7 +535,7 @@ mod tests {
         p.engine.take_sent();
         say(&mut p, lost(Some("b")));
         assert_eq!((p.current().unwrap().name.as_str(), p.state()), ("b", State::Paused));
-        assert_eq!(p.message(), blackwax_protocol::NO_CONNECTION);
+        assert_eq!(p.message(), farfromthetree_protocol::NO_CONNECTION);
         assert_eq!(p.engine.take_sent(), []);
         // The engine is still up but holds no song: it is told to play, not to resume.
         p.toggle();
@@ -564,7 +564,7 @@ mod tests {
         say(&mut p, lost(None));
         say(&mut p, Event::Exiting { reason: "no connection".into() });
         assert_eq!(p.engine.take_sent(), []);
-        assert_eq!((p.state(), p.message()), (State::Paused, blackwax_protocol::NO_CONNECTION));
+        assert_eq!((p.state(), p.message()), (State::Paused, farfromthetree_protocol::NO_CONNECTION));
         assert!(!p.take_sign_in());
         p.toggle();
         assert_eq!(p.engine.take_sent(), [play("a", None)]);

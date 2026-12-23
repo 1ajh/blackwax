@@ -1,4 +1,4 @@
-//! The choices kept between runs, in `%APPDATA%\blackwax\settings.json`.
+//! The choices kept between runs, in `%APPDATA%\farfromthetree\settings.json`.
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -25,7 +25,7 @@ impl Default for Settings {
 }
 
 pub fn path() -> PathBuf {
-    blackwax_apple::config_dir().join("settings.json")
+    farfromthetree_apple::config_dir().join("settings.json")
 }
 
 /// The saved settings, or the defaults where there are none or they cannot be read.
@@ -63,7 +63,7 @@ mod tests {
 
     #[test]
     fn settings_round_trip_and_damage_reads_as_defaults() {
-        let dir = std::env::temp_dir().join(format!("blackwax-settings-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("farfromthetree-settings-{}", std::process::id()));
         let file = dir.join("settings.json");
         assert_eq!(load(&file), Settings::default());
         let s = Settings { volume: 0.25, output: Some("x".into()), accent: "#00ff00".into(), discord: true };

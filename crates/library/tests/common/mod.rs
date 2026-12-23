@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use anyhow::{bail, Result};
-use blackwax_library::{fold, Album, LibrarySource, Playlist, Song};
+use farfromthetree_library::{fold, Album, LibrarySource, Playlist, Song};
 
 /// Serializes the tests of one binary, so the budget measurements never share the CPU with a
 /// sibling test.
@@ -107,7 +107,7 @@ impl TempDb {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
-        let dir = std::env::temp_dir().join(format!("blackwax-library-test-{}-{}-{n}-{nanos}", tag, std::process::id()));
+        let dir = std::env::temp_dir().join(format!("farfromthetree-library-test-{}-{}-{n}-{nanos}", tag, std::process::id()));
         TempDb { path: dir.join("library.db") }
     }
 

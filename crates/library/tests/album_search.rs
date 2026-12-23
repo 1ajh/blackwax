@@ -7,8 +7,8 @@ mod common;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use blackwax_library::{fold, Album, Library};
 use common::*;
+use farfromthetree_library::{fold, Album, Library};
 
 fn sync(lib: &mut Library, source: &FakeSource) {
     lib.sync(source, &mut |_| {}).expect("sync");

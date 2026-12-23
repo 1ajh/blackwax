@@ -1,6 +1,6 @@
 //! Which line of the lyrics is being sung.
 
-use blackwax_apple::LyricLine;
+use farfromthetree_apple::LyricLine;
 
 /// The last line that has begun at `position` seconds. None before the first, and for lyrics
 /// without times.

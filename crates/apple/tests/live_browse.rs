@@ -2,7 +2,7 @@
 //! need a user token. From PowerShell:
 //!
 //! ```text
-//! .\build.ps1 test --release -p blackwax-apple --test live_browse '--' --ignored --nocapture --test-threads=1
+//! .\build.ps1 test --release -p farfromthetree-apple --test live_browse '--' --ignored --nocapture --test-threads=1
 //! ```
 //!
 //! Read only: every request is a GET (about 25 in all). Nothing is rated, added, deleted or
@@ -10,8 +10,8 @@
 //! Output is counts and kinds only: no titles, names, ids or tokens are printed. The album and
 //! artist looked at come from the public charts, not from the user's library.
 
-use blackwax_apple::browse::{Item, Page};
-use blackwax_apple::Client;
+use farfromthetree_apple::browse::{Item, Page};
+use farfromthetree_apple::Client;
 
 fn kind(i: &Item) -> &'static str {
     match i {
@@ -43,7 +43,7 @@ fn summary(label: &str, p: &Page) {
 }
 
 #[test]
-#[ignore = "hits the live Apple Music API; needs BLACKWAX_USER_TOKEN or a saved sign-in"]
+#[ignore = "hits the live Apple Music API; needs FARFROMTHETREE_USER_TOKEN or a saved sign-in"]
 fn live_browse_read_only() {
     let c = Client::new().expect("client");
 
@@ -120,14 +120,14 @@ fn live_browse_read_only() {
 #[test]
 #[ignore = "hits the live Apple Music API"]
 fn a_station_from_the_radio_page_hands_out_playable_songs() {
-    let client = blackwax_apple::Client::new().expect("client");
+    let client = farfromthetree_apple::Client::new().expect("client");
     let radio = client.radio_page().expect("radio page");
     let station = radio
         .shelves
         .iter()
         .flat_map(|s| s.items.iter())
         .find_map(|i| match i {
-            blackwax_apple::browse::Item::Station(s) if !s.live => Some(s.clone()),
+            farfromthetree_apple::browse::Item::Station(s) if !s.live => Some(s.clone()),
             _ => None,
         })
         .expect("an algorithmic station on the Radio page");

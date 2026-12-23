@@ -1,9 +1,11 @@
-# Blackwax
+<img src="assets/logo.svg" width="160" alt="A grinning, glossy apple speeding away from a small tree">
+
+# Farfromthetree
 
 A small, fast Apple Music player for Windows, written in Rust. No Electron, no Chromium, and no
 webview in the player. True black, keyboard friendly, free and open source.
 
-> **Unofficial.** Blackwax is not made or endorsed by Apple. It uses the same private web interface
+> **Unofficial.** Farfromthetree is not made or endorsed by Apple. It uses the same private web interface
 > as music.apple.com, so Apple can break it at any time, and using it may conflict with Apple's
 > terms. You need your own Apple Music subscription.
 
@@ -51,7 +53,7 @@ The engine is a process of its own. It exits a minute after you pause and picks 
   set up PlayReady.
 
 Signing in uses Apple's own page, in a separate program that is the only one with a webview
-(Microsoft WebView2). It closes when you are signed in. Blackwax never sees your password.
+(Microsoft WebView2). It closes when you are signed in. Farfromthetree never sees your password.
 
 ## Install
 
@@ -59,10 +61,10 @@ There is no release yet. To build it you need Windows 10 (2004 or later) or 11,
 [Rust](https://rustup.rs) 1.95 or later, and the Visual Studio C++ build tools with a Windows SDK:
 
 ```
-git clone https://github.com/1ajh/blackwax
-cd blackwax
+git clone https://github.com/1ajh/farfromthetree
+cd farfromthetree
 cargo build --release --workspace
-target\release\blackwax.exe
+target\release\farfromthetree.exe
 ```
 
 ## Keys

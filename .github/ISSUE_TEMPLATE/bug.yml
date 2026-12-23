@@ -12,10 +12,10 @@ body:
     validations: { required: true }
   - type: input
     attributes:
-      label: Blackwax version or commit, and Windows version
+      label: Farfromthetree version or commit, and Windows version
     validations: { required: true }
   - type: textarea
     attributes:
       label: Engine log
-      description: "For playback problems: the end of %LOCALAPPDATA%\\blackwax\\engine.log. Read it before you paste it."
+      description: "For playback problems: the end of %LOCALAPPDATA%\\farfromthetree\\engine.log. Read it before you paste it."
       render: text

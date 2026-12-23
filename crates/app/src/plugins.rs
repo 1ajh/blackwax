@@ -3,17 +3,17 @@
 
 use crate::{on_ui, App};
 use anyhow::{Context, Result};
-use blackwax_plugins::discord::Discord;
-use blackwax_plugins::lastfm::{self, Key, LastFm, Session};
-use blackwax_plugins::listenbrainz::ListenBrainz;
-use blackwax_plugins::scrobble::Scrobbler;
-use blackwax_plugins::{Handle, Now, Report};
+use farfromthetree_plugins::discord::Discord;
+use farfromthetree_plugins::lastfm::{self, Key, LastFm, Session};
+use farfromthetree_plugins::listenbrainz::ListenBrainz;
+use farfromthetree_plugins::scrobble::Scrobbler;
+use farfromthetree_plugins::{Handle, Now, Report};
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-/// Blackwax's application at Discord. Not a secret: Discord shows it to everyone.
+/// Farfromthetree's application at Discord. Not a secret: Discord shows it to everyone.
 const DISCORD_APP: &str = "";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -32,12 +32,12 @@ impl Id {
 
     /// Where its sign-in is kept, encrypted.
     fn file(self) -> PathBuf {
-        blackwax_apple::config_dir().join(["listenbrainz.dat", "lastfm.dat", "discord.dat"][self as usize])
+        farfromthetree_apple::config_dir().join(["listenbrainz.dat", "lastfm.dat", "discord.dat"][self as usize])
     }
 
     /// Where the scrobbles that wait are kept.
     fn backlog(self) -> PathBuf {
-        blackwax_apple::config_dir().join(["listenbrainz-waiting.json", "lastfm-waiting.json", ""][self as usize])
+        farfromthetree_apple::config_dir().join(["listenbrainz-waiting.json", "lastfm-waiting.json", ""][self as usize])
     }
 }
 
@@ -79,7 +79,7 @@ impl Plugins {
                 let stored = match id {
                     Id::Discord if !discord => None,
                     Id::Discord if !DISCORD_APP.is_empty() => Some(DISCORD_APP.to_string()),
-                    _ => blackwax_secrets::load(&id.file()).unwrap_or_else(|e| {
+                    _ => farfromthetree_secrets::load(&id.file()).unwrap_or_else(|e| {
                         eprintln!("{}: {e:#}", id.name());
                         None
                     }),
@@ -116,10 +116,10 @@ impl Plugins {
         self.running.borrow_mut()[id as usize] = None;
         let started = match with {
             With::ListenBrainz(token) => {
-                blackwax_plugins::start(id.name(), Scrobbler::new(ListenBrainz::new(&token), &id.backlog(), report))
+                farfromthetree_plugins::start(id.name(), Scrobbler::new(ListenBrainz::new(&token), &id.backlog(), report))
             }
-            With::LastFm(session) => blackwax_plugins::start(id.name(), Scrobbler::new(LastFm::new(session), &id.backlog(), report)),
-            With::Discord(application) => blackwax_plugins::start(id.name(), Discord::new(&application, report)),
+            With::LastFm(session) => farfromthetree_plugins::start(id.name(), Scrobbler::new(LastFm::new(session), &id.backlog(), report)),
+            With::Discord(application) => farfromthetree_plugins::start(id.name(), Discord::new(&application, report)),
         };
         match started {
             Ok(handle) => {
@@ -137,7 +137,7 @@ impl Plugins {
         self.turn[id as usize].set(turn);
         let was_approving = id == Id::LastFm && self.approving.borrow_mut().take().is_some_and(|stop| !stop.swap(true, Ordering::Relaxed));
         if self.running.borrow_mut()[id as usize].take().is_some() {
-            if let Err(e) = blackwax_secrets::delete(&id.file()) {
+            if let Err(e) = farfromthetree_secrets::delete(&id.file()) {
                 app.plugin_status(id, false, &format!("Off, but its sign-in could not be deleted: {e:#}"));
                 return;
             }
@@ -154,7 +154,7 @@ impl Plugins {
             Id::ListenBrainz if typed.is_empty() => return app.plugin_status(id, false, "Paste your user token first"),
             Id::ListenBrainz => Box::new(move || {
                 let user = ListenBrainz::new(&typed).user()?;
-                blackwax_secrets::save(&id.file(), &typed)?;
+                farfromthetree_secrets::save(&id.file(), &typed)?;
                 Ok((With::ListenBrainz(typed), format!("Connected as {user}")))
             }),
             Id::LastFm => {
@@ -168,7 +168,7 @@ impl Plugins {
                     if stop.load(Ordering::Relaxed) {
                         anyhow::bail!("cancelled");
                     }
-                    blackwax_secrets::save(&id.file(), &serde_json::to_string(&session)?)?;
+                    farfromthetree_secrets::save(&id.file(), &serde_json::to_string(&session)?)?;
                     let status = format!("Connected as {}", session.user);
                     Ok((With::LastFm(session), status))
                 })
@@ -179,12 +179,12 @@ impl Plugins {
                     return app.plugin_status(id, false, "Enter an application ID first");
                 }
                 Box::new(move || {
-                    blackwax_secrets::save(&id.file(), &application)?;
+                    farfromthetree_secrets::save(&id.file(), &application)?;
                     Ok((With::Discord(application), "On".into()))
                 })
             }
         };
-        app.plugin_status(id, false, if id == Id::LastFm { "Approve Blackwax in your browser" } else { "Connecting..." });
+        app.plugin_status(id, false, if id == Id::LastFm { "Approve Farfromthetree in your browser" } else { "Connecting..." });
         std::thread::spawn(move || {
             let done = connect();
             on_ui(move |app| {

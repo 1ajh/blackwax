@@ -30,7 +30,7 @@ use serde_json::{json, Value};
 
 /// Said for a broadcaster's station (TuneIn and others): a stream of their own, not Apple's.
 pub const BROADCASTER: &str =
-    "Broadcasters' own stations (TuneIn and others) cannot be played in Blackwax: they are not Apple Music streams";
+    "Broadcasters' own stations (TuneIn and others) cannot be played in Farfromthetree: they are not Apple Music streams";
 
 /// The key system the license request names (Windows' PlayReady).
 const KEY_SYSTEM: &str = "com.microsoft.playready";

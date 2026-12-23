@@ -1,4 +1,4 @@
-//! `blackwax-engine serve`: the long-running engine the TUI drives over stdin/stdout (blackwax_protocol).
+//! `farfromthetree-engine serve`: the long-running engine the TUI drives over stdin/stdout (farfromthetree_protocol).
 //!
 //! One thread owns the tracks and answers commands. It sleeps on a single channel: commands,
 //! finished preparations and pipeline events all wake it at once, and its only timers are the
@@ -13,7 +13,7 @@
 //! process. A Warm command runs one at volume 0 until it plays, then tears it down; the warmth
 //! stays with the process, so the first real Play skips it.
 //!
-//! The process exits after `BLACKWAX_ENGINE_IDLE_SECS` (default 60) with nothing playing: Windows'
+//! The process exits after `FARFROMTHETREE_ENGINE_IDLE_SECS` (default 60) with nothing playing: Windows'
 //! PlayReady stack keeps a display-polling watchdog thread alive for as long as it lives, and
 //! staying alive is what keeps the engine warm. The TUI warms a new engine on the next key.
 //!
@@ -32,7 +32,7 @@ use crate::meter;
 use crate::outbox::Outbox;
 use crate::player::{is_no_license, load_seed, prepare, retire, save_seed, Prepared, Track, TrackEvent, Waker};
 use anyhow::Result;
-use blackwax_protocol::{decode, Command, Event};
+use farfromthetree_protocol::{decode, Command, Event};
 use std::collections::{HashMap, HashSet};
 use std::io::BufRead;
 use std::sync::mpsc;
@@ -42,7 +42,7 @@ use std::time::{Duration, Instant};
 /// Prepared tracks older than this are dropped (Apple asks for license renewal after ~13 min).
 const PREPARED_TTL: Duration = Duration::from_secs(600);
 const MAX_PREFETCH_WORKERS: usize = 3;
-/// Position report cadence while playing; `BLACKWAX_POSITION_MS` overrides it (benchmarks use 10).
+/// Position report cadence while playing; `FARFROMTHETREE_POSITION_MS` overrides it (benchmarks use 10).
 const POSITION_EVERY_DEFAULT_MS: u64 = 250;
 const DEVICE_RECHECK: Duration = Duration::from_secs(2);
 /// A Play for the track the engine just advanced to by itself is the TUI's own auto-advance
@@ -209,17 +209,17 @@ pub fn serve() -> Result<()> {
     let t0 = Instant::now();
     let started = std::time::SystemTime::now();
     let out = Outbox::new(std::io::stdout());
-    blackwax_media::win::ensure_com();
+    farfromthetree_media::win::ensure_com();
     // Apple (network) and Windows' DRM module (local, ~2 s) start side by side. Its first request
     // with the token is the storefront check: see start_client for what a failure there means.
     let client = std::thread::spawn(move || {
         start_client(
             Client::new,
             || {
-                let overridden = std::env::var("BLACKWAX_DEV_TOKEN").is_ok_and(|t| !t.trim().is_empty());
+                let overridden = std::env::var("FARFROMTHETREE_DEV_TOKEN").is_ok_and(|t| !t.trim().is_empty());
                 forget_dev_token(&crate::apple::cache_dir().join("dev-token.txt"), started, overridden)
             },
-            blackwax_apple::has_user_token,
+            farfromthetree_apple::has_user_token,
         )
     });
     let drm = match Drm::open() {
@@ -248,9 +248,9 @@ pub fn serve() -> Result<()> {
             }
             // About this start only (no network, say): the app hears why, and may try again.
             eprintln!("starting failed: {e:#}");
-            if blackwax_apple::offline(&e) {
+            if farfromthetree_apple::offline(&e) {
                 // Fatal, so the app does not start another engine by itself; playing again does.
-                out.emit(Event::Error { catalog_id: None, message: blackwax_protocol::NO_CONNECTION.into(), fatal: true });
+                out.emit(Event::Error { catalog_id: None, message: farfromthetree_protocol::NO_CONNECTION.into(), fatal: true });
             }
             let why = crate::apple::clip(&format!("{e:#}"), 160);
             out.emit(Event::Exiting { reason: format!("it could not start: {why}") });
@@ -259,9 +259,9 @@ pub fn serve() -> Result<()> {
     };
     out.emit(Event::Ready { startup_ms: t0.elapsed().as_millis() as u64 });
     let position_every = Duration::from_millis(
-        std::env::var("BLACKWAX_POSITION_MS").ok().and_then(|s| s.parse().ok()).unwrap_or(POSITION_EVERY_DEFAULT_MS).max(5),
+        std::env::var("FARFROMTHETREE_POSITION_MS").ok().and_then(|s| s.parse().ok()).unwrap_or(POSITION_EVERY_DEFAULT_MS).max(5),
     );
-    let idle_limit = Duration::from_secs(std::env::var("BLACKWAX_ENGINE_IDLE_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(60));
+    let idle_limit = Duration::from_secs(std::env::var("FARFROMTHETREE_ENGINE_IDLE_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(60));
     {
         let tx = tx.clone();
         std::thread::Builder::new().name("stdin".into()).spawn(move || {
@@ -288,7 +288,7 @@ pub fn serve() -> Result<()> {
     let spawn_prepare = |id: String, position: f64| {
         let (client, drm, tx) = (client.clone(), drm.clone(), tx.clone());
         std::thread::spawn(move || {
-            blackwax_media::win::ensure_com();
+            farfromthetree_media::win::ensure_com();
             // Live stations and radio episodes (`ra.` ids) come through the radio path.
             let r = without_panics(&format!("preparing {id}"), || {
                 if crate::apple::radio::is_radio_id(&id) {

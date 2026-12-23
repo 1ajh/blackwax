@@ -15,8 +15,8 @@ use crate::fatal::{check_token, Call};
 use crate::hls::{self, MediaPlaylist};
 use crate::radio::{self, Live};
 use anyhow::{anyhow, Context, Result};
-use blackwax_media::fmp4::{Output, Sample, SampleReader};
-use blackwax_media::win::{playready, protected_source};
+use farfromthetree_media::fmp4::{Output, Sample, SampleReader};
+use farfromthetree_media::win::{playready, protected_source};
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
@@ -166,10 +166,10 @@ fn at_gap(position: f64, audio_until: f64, waiting: bool) -> bool {
     waiting || position + GAP_MARGIN >= audio_until
 }
 
-/// `BLACKWAX_TRACE=1`: millisecond-stamped diagnostics on stderr (events, fetches, source queue).
+/// `FARFROMTHETREE_TRACE=1`: millisecond-stamped diagnostics on stderr (events, fetches, source queue).
 pub fn tracing() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("BLACKWAX_TRACE").is_some())
+    *ON.get_or_init(|| std::env::var_os("FARFROMTHETREE_TRACE").is_some())
 }
 pub fn trace_ms() -> u128 {
     static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
@@ -570,8 +570,8 @@ impl Track {
                             let first = {
                                 let mut st = dl.lock();
                                 let first = st.stalled.is_none();
-                                st.stalled = Some(if blackwax_apple::offline(e) {
-                                    blackwax_protocol::NO_CONNECTION.into()
+                                st.stalled = Some(if farfromthetree_apple::offline(e) {
+                                    farfromthetree_protocol::NO_CONNECTION.into()
                                 } else {
                                     format!("downloading the song failed: {e:#}")
                                 });
@@ -809,7 +809,7 @@ fn live_streamer(
     mut live: Live,
     wake: Option<Waker>,
 ) -> Result<()> {
-    blackwax_media::win::ensure_com();
+    farfromthetree_media::win::ensure_com();
     let stall = |e: &anyhow::Error| {
         let first = {
             let mut st = dl.lock();
@@ -992,7 +992,7 @@ pub fn retire(track: Track) {
     }
     let retiring = Retiring(track);
     let _ = std::thread::Builder::new().name("retire".into()).spawn(move || {
-        blackwax_media::win::ensure_com();
+        farfromthetree_media::win::ensure_com();
         let t = retiring.into_inner();
         let started = Instant::now();
         let id = t.catalog_id.clone();
@@ -1244,7 +1244,7 @@ mod tests {
         assert_eq!(range_spans(&pl, 0, 2), [(0, 50), (50, 70), (120, 30)]);
         // A live stream's sample at 48.5 million seconds plays at 0:00.
         let base = 485_000_000_000_000i64;
-        let s = blackwax_media::fmp4::Sample {
+        let s = farfromthetree_media::fmp4::Sample {
             data: vec![1],
             time: base + 230_000,
             duration: 230_000,

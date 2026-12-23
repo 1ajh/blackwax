@@ -129,7 +129,7 @@ mod tests {
     use super::*;
 
     fn song(i: usize) -> Line {
-        Line::Song(std::sync::Arc::new(blackwax_library::Song { name: format!("s{i}"), ..Default::default() }))
+        Line::Song(std::sync::Arc::new(farfromthetree_library::Song { name: format!("s{i}"), ..Default::default() }))
     }
 
     #[test]

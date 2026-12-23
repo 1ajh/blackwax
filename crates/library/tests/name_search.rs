@@ -6,8 +6,8 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use blackwax_library::{fold, Library, Playlist, Song};
 use common::*;
+use farfromthetree_library::{fold, Library, Playlist, Song};
 
 fn sync(lib: &mut Library, source: &FakeSource) {
     lib.sync(source, &mut |_| {}).expect("sync");

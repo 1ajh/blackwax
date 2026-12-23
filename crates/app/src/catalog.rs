@@ -3,8 +3,8 @@
 
 use crate::worker::{Line, View};
 use anyhow::Result;
-use blackwax_apple::browse::{Item, Page};
-use blackwax_apple::Client;
+use farfromthetree_apple::browse::{Item, Page};
+use farfromthetree_apple::Client;
 use std::sync::{Arc, Mutex};
 
 /// Results of each kind per search.
@@ -88,8 +88,8 @@ fn section(lines: &mut Vec<Line>, title: &str, items: impl Iterator<Item = Line>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use blackwax_apple::browse::{Shelf, Station};
-    use blackwax_library::Song;
+    use farfromthetree_apple::browse::{Shelf, Station};
+    use farfromthetree_library::Song;
 
     #[test]
     fn shelves_become_headed_sections_without_empty_ones() {

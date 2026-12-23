@@ -1,15 +1,15 @@
 //! Syncs the real library into the default location and times searches on it.
-//! Needs the Apple Music user token (BLACKWAX_USER_TOKEN or %APPDATA%\blackwax\user-token.dat).
+//! Needs the Apple Music user token (FARFROMTHETREE_USER_TOKEN or %APPDATA%\farfromthetree\user-token.dat).
 //! Prints counts and timings only.
 
 use std::time::Instant;
 
 fn main() -> anyhow::Result<()> {
     let t = Instant::now();
-    let client = blackwax_apple::Client::new()?;
+    let client = farfromthetree_apple::Client::new()?;
     println!("client: {} ms", t.elapsed().as_millis());
-    let path = blackwax_library::default_path();
-    let mut lib = blackwax_library::open(&path)?;
+    let path = farfromthetree_library::default_path();
+    let mut lib = farfromthetree_library::open(&path)?;
     let stats = lib.sync(&client, &mut |p| {
         if p.done == 0 || p.total == Some(p.done) {
             println!("  {} {}{}", p.stage, p.done, p.total.map(|t| format!(" of {t}")).unwrap_or_default());
@@ -26,9 +26,9 @@ fn main() -> anyhow::Result<()> {
     drop(lib);
 
     let t = Instant::now();
-    let lib = blackwax_library::open(&path)?;
+    let lib = farfromthetree_library::open(&path)?;
     println!("open: {:.2} ms", t.elapsed().as_secs_f64() * 1000.0);
-    let playable = lib.songs(blackwax_library::SongSort::Name, 0, usize::MAX)?.iter().filter(|s| s.catalog_id.is_some()).count();
+    let playable = lib.songs(farfromthetree_library::SongSort::Name, 0, usize::MAX)?.iter().filter(|s| s.catalog_id.is_some()).count();
     println!("playable from the catalogue: {playable} of {}", lib.song_count()?);
     let mut times = Vec::new();
     for q in ["a", "th", "lo", "the", "love", "s", "m", "ra", "beat", "you me", "i", "o"] {

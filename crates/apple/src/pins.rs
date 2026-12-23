@@ -78,7 +78,7 @@ pub(crate) fn check_pin(req: &Request, status: u16, body: &str) -> Result<()> {
     }
 }
 
-/// The pinned items of a pins answer, in Apple's order (kinds blackwax cannot show skipped).
+/// The pinned items of a pins answer, in Apple's order (kinds farfromthetree cannot show skipped).
 pub(crate) fn pins(body: &str) -> Result<Vec<Item>> {
     Ok(shelves::items_page(body)?.items)
 }

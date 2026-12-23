@@ -15,17 +15,17 @@ jobs:
       - run: cargo test --locked --release --workspace
       - run: cargo build --locked --release --workspace
         env:
-          BLACKWAX_LASTFM_KEY: ${{ secrets.LASTFM_KEY }}
-          BLACKWAX_LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+          FARFROMTHETREE_LASTFM_KEY: ${{ secrets.LASTFM_KEY }}
+          FARFROMTHETREE_LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
       - name: Pack
         shell: pwsh
         run: |
-          $name = "blackwax-$env:GITHUB_REF_NAME-windows-x64"
+          $name = "farfromthetree-$env:GITHUB_REF_NAME-windows-x64"
           New-Item -ItemType Directory $name | Out-Null
-          Copy-Item target/release/blackwax.exe, target/release/blackwax-engine.exe, target/release/blackwax-signin.exe, README.md, LICENSE, NOTICE.md, crates/media/LICENSE-MPL-2.0.txt $name
+          Copy-Item target/release/farfromthetree.exe, target/release/farfromthetree-engine.exe, target/release/farfromthetree-signin.exe, README.md, LICENSE, NOTICE.md, crates/media/LICENSE-MPL-2.0.txt $name
           Compress-Archive $name "$name.zip"
           "$((Get-FileHash "$name.zip" -Algorithm SHA256).Hash.ToLower())  $name.zip" | Out-File "$name.zip.sha256" -Encoding ascii
       - name: Draft
         shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes blackwax-*.zip blackwax-*.zip.sha256
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes farfromthetree-*.zip farfromthetree-*.zip.sha256

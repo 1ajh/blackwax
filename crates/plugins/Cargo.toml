@@ -1,5 +1,5 @@
 [package]
-name = "blackwax-plugins"
+name = "farfromthetree-plugins"
 edition.workspace = true
 rust-version.workspace = true
 version.workspace = true
@@ -7,7 +7,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-blackwax-net = { path = "../net" }
+farfromthetree-net = { path = "../net" }
 anyhow = "1"
 md5 = "0.8"
 serde = { version = "1", features = ["derive"] }

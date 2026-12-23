@@ -1,5 +1,5 @@
 [package]
-name = "blackwax-media"
+name = "farfromthetree-media"
 edition.workspace = true
 rust-version.workspace = true
 version.workspace = true
