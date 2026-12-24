@@ -2,6 +2,7 @@
 //! play in the engine process, and a sync and the sign-in window run on threads of their own.
 #![cfg_attr(all(not(test), not(debug_assertions)), windows_subsystem = "windows")]
 
+mod access;
 mod catalog;
 mod home;
 mod lyrics;
@@ -11,6 +12,8 @@ mod rows;
 mod settings;
 mod sync;
 mod text;
+#[cfg(test)]
+mod ui_tests;
 mod worker;
 
 slint::include_modules!();
@@ -35,7 +38,8 @@ use std::sync::Arc;
 use worker::{song_link, Answer, Ask, Line, Link, View};
 
 const SORTS: [SongSort; 4] = [SongSort::Name, SongSort::Artist, SongSort::Album, SongSort::DateAdded];
-const ACCENTS: [&str; 6] = ["#ff7a45", "#ff4d6d", "#b388ff", "#4da3ff", "#3ddc97", "#ededed"];
+const ACCENTS: [(&str, &str); 6] =
+    [("Orange", "#ff7a45"), ("Pink", "#ff4d6d"), ("Violet", "#b388ff"), ("Blue", "#4da3ff"), ("Green", "#3ddc97"), ("White", "#ededed")];
 /// Songs the queue panel lists; the rest are only counted.
 const QUEUE_SHOWN: usize = 200;
 /// How long Home stays as it is before it is asked for again.
@@ -132,6 +136,7 @@ fn main() -> Result<()> {
     ui.set_cover_shown(saved.cover);
     ui.set_rows(ModelRc::from(rows.clone()));
     ui.set_volume(saved.volume as f32);
+    ui.global::<Theme>().set_strong(saved.contrast.unwrap_or_else(access::windows_contrast));
     if let Some(accent) = colour(&saved.accent) {
         ui.global::<Theme>().set_accent(accent);
     }
@@ -165,7 +170,9 @@ fn main() -> Result<()> {
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     connect(&ui, &app);
     ui.set_view_id("home".into());
-    ui.set_accents(ModelRc::new(VecModel::from(ACCENTS.iter().filter_map(|a| colour(a)).collect::<Vec<_>>())));
+    ui.set_accents(ModelRc::new(VecModel::from(
+        ACCENTS.iter().filter_map(|(name, hex)| Some(Accent { name: (*name).into(), ink: colour(hex)? })).collect::<Vec<_>>(),
+    )));
     let signed_out = !farfromthetree_apple::user_token_file().exists();
     app.ui.set_signed_out(signed_out);
     let (own_key, own_app) = plugins::Plugins::needs_own();
@@ -178,6 +185,8 @@ fn main() -> Result<()> {
     let from_env = std::env::var_os("FARFROMTHETREE_USER_TOKEN").is_some();
     let _ = app.asks.send(if signed_out && !from_env { Ask::Forget } else { Ask::Reload });
     app.refresh();
+    // Once the window is there: only then is its monitor known.
+    slint::Timer::single_shot(std::time::Duration::ZERO, || on_ui(App::resize));
     ui.run()?;
     // Lets go of the engine, which ends its process.
     APP.with(|a| a.borrow_mut().take());
@@ -288,6 +297,21 @@ fn connect(ui: &Main, app: &Rc<App>) {
         app.act(|p| p.set_output(id));
         app.save();
     });
+    on!(on_choose_size, |app, by| {
+        let size = match by {
+            0 => None,
+            by => Some(access::step(app.size(), by > 0)),
+        };
+        app.settings.borrow_mut().size = size;
+        app.resize();
+        app.save();
+    });
+    on!(on_rescaled, |app| app.resize());
+    on!(on_choose_contrast, |app, on| {
+        app.settings.borrow_mut().contrast = Some(on);
+        app.ui.global::<Theme>().set_strong(on);
+        app.save();
+    });
     on!(on_choose_accent, |app, c| {
         app.settings.borrow_mut().accent = format!("#{:02x}{:02x}{:02x}", c.red(), c.green(), c.blue());
         app.ui.global::<Theme>().set_accent(c);
@@ -327,6 +351,23 @@ impl App {
     fn act(&self, f: impl FnOnce(&mut Player<ProcessEngine>)) {
         f(&mut self.player.borrow_mut());
         self.refresh();
+    }
+
+    /// How large everything is drawn, in percent.
+    fn size(&self) -> u16 {
+        self.settings.borrow().size.unwrap_or_else(access::windows_size)
+    }
+
+    /// Draws the window at the chosen size: after a choice, and when Windows changed the scale
+    /// under it, as when it moves to another monitor.
+    fn resize(&self) {
+        let size = self.size();
+        self.ui.set_size(i32::from(size));
+        self.ui.set_own_size(self.settings.borrow().size.is_some());
+        if access::resize(self.ui.window(), size) {
+            self.home.borrow().resize(self.pixels(self.ui.get_cover_size()));
+            self.refresh();
+        }
     }
 
     fn open(&self, view: View, title: String) {

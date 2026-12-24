@@ -21,6 +21,7 @@ webview in the player. True black, keyboard friendly, free and open source.
 - Scrobbling to **Last.fm** and **ListenBrainz**, kept while you are offline and sent later
 - **Discord** Rich Presence, off unless you turn it on
 - A pure black theme with a choice of accent colours
+- Sizes from 80% to 225%, higher contrast, and full use by keyboard: see [Accessibility](#accessibility)
 
 It does not do lossless or Atmos (Apple only licenses 256 kbps AAC to this kind of player), radio,
 videos, library editing, or anything but Windows. It never downloads or decrypts songs itself:
@@ -82,8 +83,27 @@ target\release\farfromthetree.exe
 | `Backspace`, `Alt+Left` | Back |
 | `Q`, `L`, `Esc` | Queue, lyrics, close the panel |
 | `C` | Show or hide the album cover |
+| `Tab`, `Shift+Tab` | Next and previous control; a list is one stop, with the arrows inside it |
+| `Shift+Enter` | The artist of the row, cover or queued song |
+| `Menu`, `Shift+F10` | Menu of the row: play next, add to queue, go to artist or album |
+| `Delete` in the queue | Take the song out |
+| `Ctrl +`, `Ctrl -`, `Ctrl 0` | Larger, smaller, same as Windows |
+| `Ctrl+Up`, `Ctrl+Down` | Volume |
 
-Right-click a row to play it next or add it to the queue.
+Right-clicking a row opens its menu, too.
+
+## Accessibility
+
+- **Size:** everything scales, not only the text, and stays sharp. It follows "Make text bigger" in
+  Windows until you choose a size in Settings or with `Ctrl +` and `Ctrl -`. It stops where the
+  smallest window would no longer fit on your screen.
+- **Contrast:** text is at least 4.5:1 against what is behind it, and 7:1 for all but the accent
+  colour with "Higher contrast" on. That is on by itself with a Windows contrast theme, but the
+  theme's own colours are not used.
+- **Keyboard:** every control can be reached and shows when it has the focus.
+- **Screen readers:** controls, songs and covers have names and states. This was checked through
+  Windows' accessibility interface, not yet by listening to Narrator or NVDA. If something reads
+  badly, please open an issue.
 
 ## Plugins
 

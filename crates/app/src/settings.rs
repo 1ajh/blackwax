@@ -18,11 +18,15 @@ pub struct Settings {
     pub discord: bool,
     /// Show the playing song's cover under the sidebar.
     pub cover: bool,
+    /// How large everything is drawn, in percent; None follows Windows' text size.
+    pub size: Option<u16>,
+    /// Stronger greys and lines; None follows Windows' contrast themes.
+    pub contrast: Option<bool>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { volume: 0.5, output: None, accent: "#ff7a45".into(), discord: false, cover: true }
+        Settings { volume: 0.5, output: None, accent: "#ff7a45".into(), discord: false, cover: true, size: None, contrast: None }
     }
 }
 
@@ -68,7 +72,15 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("farfromthetree-settings-{}", std::process::id()));
         let file = dir.join("settings.json");
         assert_eq!(load(&file), Settings::default());
-        let s = Settings { volume: 0.25, output: Some("x".into()), accent: "#00ff00".into(), discord: true, cover: false };
+        let s = Settings {
+            volume: 0.25,
+            output: Some("x".into()),
+            accent: "#00ff00".into(),
+            discord: true,
+            cover: false,
+            size: Some(150),
+            contrast: Some(true),
+        };
         save(&file, &s).unwrap();
         assert_eq!(load(&file), s);
         std::fs::write(&file, "{\"volume\": 0.75}").unwrap();

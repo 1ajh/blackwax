@@ -94,7 +94,7 @@ fn decode(jpeg: &[u8]) -> Result<Pixels> {
 pub struct Cards {
     lines: Vec<Line>,
     /// Width of a cover in pixels of the screen.
-    size: u32,
+    size: Cell<u32>,
     covers: Rc<Covers>,
     notify: ModelNotify,
 }
@@ -111,7 +111,7 @@ fn artwork(line: &Line) -> Option<&str> {
 
 impl Cards {
     fn url(&self, line: &Line) -> Option<String> {
-        artwork(line).map(|a| farfromthetree_apple::artwork_url(a, self.size))
+        artwork(line).map(|a| farfromthetree_apple::artwork_url(a, self.size.get()))
     }
 
     fn arrived(&self, url: &str) {
@@ -162,10 +162,13 @@ impl Home {
     pub fn new(shelves: Vec<Shelf>, size: u32, covers: &Rc<Covers>) -> (Home, ModelRc<crate::Shelf>) {
         let mut home = Home::default();
         let mut shown = Vec::new();
+        let mut before = 0;
         for (title, lines) in shelves {
-            let cards = Rc::new(Cards { lines, size, covers: covers.clone(), notify: ModelNotify::default() });
+            let count = lines.len() as i32;
+            let cards = Rc::new(Cards { lines, size: Cell::new(size), covers: covers.clone(), notify: ModelNotify::default() });
             home.shelves.push(cards.clone());
-            shown.push(crate::Shelf { title: title.into(), cards: ModelRc::from(cards), first: 0 });
+            shown.push(crate::Shelf { title: title.into(), cards: ModelRc::from(cards), first: 0, before });
+            before += count;
         }
         (home, ModelRc::new(VecModel::from(shown)))
     }
@@ -173,6 +176,15 @@ impl Home {
     /// The lines of a shelf.
     pub fn shelf(&self, i: usize) -> &[Line] {
         self.shelves.get(i).map_or(&[], |s| &s.lines)
+    }
+
+    /// The covers are drawn `size` pixels wide from now on.
+    pub fn resize(&self, size: u32) {
+        for shelf in &self.shelves {
+            if shelf.size.replace(size) != size {
+                (0..shelf.lines.len()).for_each(|i| shelf.notify.row_changed(i));
+            }
+        }
     }
 
     pub fn arrived(&self, url: &str) {
@@ -204,6 +216,26 @@ mod tests {
         home.arrived(url);
         assert_eq!(cards.row_data(1).unwrap().cover.size().width, 4);
         assert_eq!(wanted.try_iter().count(), 0);
+    }
+
+    #[test]
+    fn covers_are_asked_for_again_at_a_new_size() {
+        let (tx, wanted) = std::sync::mpsc::channel();
+        let covers = Rc::new(Covers::new(tx));
+        let (home, shown) = Home::new(vec![("S".into(), vec![album(0)])], 132, &covers);
+        let cards = shown.row_data(0).unwrap().cards;
+        cards.row_data(0);
+        home.resize(264);
+        cards.row_data(0);
+        assert_eq!(wanted.try_iter().collect::<Vec<_>>(), ["https://x/0/132x132bb.jpg", "https://x/0/264x264bb.jpg"]);
+    }
+
+    #[test]
+    fn shelves_know_how_many_cards_come_before_them() {
+        let covers = Rc::new(Covers::new(std::sync::mpsc::channel().0));
+        let (_, shown) =
+            Home::new(vec![("A".into(), vec![album(0), album(1)]), ("B".into(), vec![album(2)]), ("C".into(), vec![])], 132, &covers);
+        assert_eq!(shown.iter().map(|s| s.before).collect::<Vec<_>>(), [0, 2, 3]);
     }
 
     #[test]

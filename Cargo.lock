@@ -1246,6 +1246,7 @@ dependencies = [
  "farfromthetree-protocol",
  "farfromthetree-secrets",
  "image",
+ "raw-window-handle",
  "serde",
  "serde_json",
  "slint",
@@ -4249,6 +4250,7 @@ dependencies = [
  "i-slint-renderer-software",
  "once_cell",
  "pin-weak",
+ "raw-window-handle",
  "slint-macros",
  "vtable",
 ]

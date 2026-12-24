@@ -26,6 +26,17 @@ The interface thread draws and nothing else: no network, no database.
 
 Slint draws in software. Its GPU renderer took a second and 145 MB to start, against 40 ms and 8 MB.
 
+## Size and contrast
+
+`access.rs` multiplies the monitor's scale by the chosen percentage and hands the result to Slint as
+the window's scale, so layout, text and covers are all drawn at their real size. Slint resets the
+scale when the window changes monitors, so it is set again whenever it differs. `ui_tests.rs` works
+the window by keyboard without opening one, and checks the contrast of the colours.
+
+Two things about Slint to know when adding controls. A text inside a control that has a label of its
+own must be a `Quiet`, or a screen reader reads it twice. And the row menu is a `PopupWindow`, because
+Slint's own menu tells a screen reader nothing.
+
 ## Playing a song
 
 `player.rs` holds the state and decides what to tell the engine. It knows nothing of the interface, so
